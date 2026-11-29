@@ -1,0 +1,67 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { TelemetrySnapshot } from "@/domain/telemetry/types";
+import {
+  defaultTelemetryGateway,
+  type TelemetryGateway,
+} from "@/application/telemetry/gateway";
+
+export interface TelemetryState {
+  snapshot: TelemetrySnapshot | null;
+  loading: boolean;
+  error: string | null;
+}
+
+export function useTelemetry(
+  gateway: TelemetryGateway = defaultTelemetryGateway,
+  referenceMonth?: string
+): TelemetryState {
+  const [state, setState] = useState<TelemetryState>({
+    snapshot: null,
+    loading: true,
+    error: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    gateway
+      .fetchSnapshot(referenceMonth)
+      .then((snapshot) => {
+        if (!active) return;
+        setState({ snapshot, loading: false, error: null });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const message =
+          err instanceof Error ? err.message : String(err);
+        setState({ snapshot: null, loading: false, error: message });
+      });
+
+    gateway
+      .subscribe((updated) => {
+        if (!active) return;
+        setState({ snapshot: updated, loading: false, error: null });
+      })
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      })
+      .catch(() => {
+        // Live watcher subscription is best-effort
+      });
+
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, [gateway, referenceMonth]);
+
+  return state;
+}

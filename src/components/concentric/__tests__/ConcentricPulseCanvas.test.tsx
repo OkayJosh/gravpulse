@@ -1,0 +1,61 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { DEMO_SNAPSHOT } from "@/application/telemetry/gateway";
+import { ConcentricPulseCanvas } from "../ConcentricPulseCanvas";
+
+describe("ConcentricPulseCanvas", () => {
+  it("renders concentric rings and default center core readout", () => {
+    render(<ConcentricPulseCanvas snapshot={DEMO_SNAPSHOT} />);
+
+    expect(screen.getByTestId("ring-input")).toBeInTheDocument();
+    expect(screen.getByTestId("ring-output")).toBeInTheDocument();
+    expect(screen.getByTestId("ring-models")).toBeInTheDocument();
+    expect(screen.getByTestId("core-readout")).toHaveTextContent("4.70B");
+    expect(screen.getByTestId("core-readout")).toHaveTextContent("37,622");
+  });
+
+  it("reveals subtle detail in the core when hovering input, output, or model rings", () => {
+    render(<ConcentricPulseCanvas snapshot={DEMO_SNAPSHOT} />);
+
+    fireEvent.mouseEnter(screen.getByTestId("ring-input"));
+    expect(screen.getByTestId("hover-detail-input")).toHaveTextContent("4.18B");
+    expect(screen.getByTestId("hover-detail-input")).toHaveTextContent("+727%");
+
+    fireEvent.mouseEnter(screen.getByTestId("ring-output"));
+    expect(screen.getByTestId("hover-detail-output")).toHaveTextContent(
+      "17.6M"
+    );
+    expect(screen.getByTestId("hover-detail-output")).toHaveTextContent(
+      "+809%"
+    );
+
+    fireEvent.mouseEnter(screen.getByTestId("ring-model-gemini-4-neon"));
+    expect(screen.getByTestId("hover-detail-model")).toHaveTextContent(
+      "Gemini 4 Neon"
+    );
+    expect(screen.getByTestId("hover-detail-model")).toHaveTextContent("14.9%");
+    expect(screen.getByTestId("hover-detail-model")).toHaveTextContent(
+      "$270.15"
+    );
+  });
+
+  it("applies consecutive back-and-forth wave classes and pauses on hover", () => {
+    render(<ConcentricPulseCanvas snapshot={DEMO_SNAPSHOT} />);
+
+    const stage = screen.getByTestId("pulse-stage");
+    expect(stage).not.toHaveClass("wave-paused");
+    expect(screen.getByTestId("core-readout")).toHaveClass("wave-core");
+    expect(screen.getByTestId("ring-model-gemini-4-neon")).toHaveClass(
+      "wave-inner"
+    );
+    expect(screen.getByTestId("ring-output-active")).toHaveClass("wave-middle");
+    expect(screen.getByTestId("ring-input-active")).toHaveClass("wave-outer");
+
+    fireEvent.mouseEnter(screen.getByTestId("ring-input"));
+    expect(stage).toHaveClass("wave-paused");
+
+    fireEvent.mouseLeave(stage);
+    expect(stage).not.toHaveClass("wave-paused");
+  });
+});

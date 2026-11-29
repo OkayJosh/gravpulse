@@ -1,0 +1,24 @@
+# Local Stitch prototype references
+token-pulse.html
+token-tracker.html
+
+# Node / Next.js
+node_modules/
+.next/
+.next-build/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/WixTools/
+*.rs.bk
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
