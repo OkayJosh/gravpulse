@@ -117,7 +117,7 @@ impl TelemetryAggregator {
             .collect();
 
         // Sort descending by total token share for clean concentric ring ordering.
-        model_shares.sort_by(|a, b| b.total_tokens.cmp(&a.total_tokens));
+        model_shares.sort_by_key(|a| std::cmp::Reverse(a.total_tokens));
 
         let cur_in_total = cur_in_uncached + cur_in_cached;
         let input_comparison = MonthlyComparison {

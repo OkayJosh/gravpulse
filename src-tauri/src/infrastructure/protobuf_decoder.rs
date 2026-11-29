@@ -144,7 +144,7 @@ pub fn decode_gen_metadata(blob: &[u8], month: MonthKey) -> Option<ApiCallRecord
 /// Helper for tests and fixtures to encode a protobuf varint field.
 #[cfg(test)]
 pub fn encode_varint_field(field: u32, mut val: u64, out: &mut Vec<u8>) {
-    encode_varint(((field as u64) << 3) | 0, out);
+    encode_varint((field as u64) << 3, out);
     loop {
         let mut byte = (val & 0x7f) as u8;
         val >>= 7;

@@ -22,7 +22,7 @@ fn encode_varint(mut val: u64, out: &mut Vec<u8>) {
 }
 
 fn encode_varint_field(field: u32, val: u64, out: &mut Vec<u8>) {
-    encode_varint(((field as u64) << 3) | 0, out);
+    encode_varint((field as u64) << 3, out);
     encode_varint(val, out);
 }
 
