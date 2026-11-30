@@ -34,7 +34,10 @@ src/                 # Next.js App Router (static export)
 
 ## Installation
 
-Pre-built installers for all major desktop platforms are produced automatically by [GitHub Actions Releases](.github/workflows/release.yml) when a `v*` tag is pushed (or can be built locally with `npm run tauri:build`):
+**Download the latest installer for your OS:**
+👉 **[https://github.com/OkayJosh/gravpulse/releases/latest](https://github.com/OkayJosh/gravpulse/releases/latest)**
+
+Pre-built installers for Fedora, Ubuntu/Debian, Linux AppImage, macOS (Apple Silicon & Intel), and Windows are built automatically by [GitHub Actions Releases](.github/workflows/release.yml):
 
 ### Fedora / RHEL (`.rpm`)
 ```bash
@@ -107,6 +110,28 @@ cd src-tauri && cargo test
 
 # Build release desktop bundle
 npm run tauri:build
+```
+
+---
+
+## Cutting a New Release
+
+Use the built-in version bump script to update `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` in one step:
+
+```bash
+# Supports patch, minor, major, or an explicit semver (e.g. 0.2.0)
+npm run release:bump -- patch
+
+git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json
+git commit -m "chore(release): bump version to v0.1.1"
+git tag v0.1.1
+git push origin main --tags
+```
+
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds all platform installers and uploads them to a draft GitHub Release. Publish it with:
+
+```bash
+gh release edit v0.1.1 --draft=false
 ```
 
 ---
