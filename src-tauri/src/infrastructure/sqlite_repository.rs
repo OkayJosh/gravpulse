@@ -6,7 +6,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::domain::entities::ApiCallRecord;
 use crate::domain::repository::{ConversationRepository, DomainError};
-use crate::domain::value_objects::MonthKey;
+use crate::domain::value_objects::{normalize_project_name, MonthKey};
 use crate::infrastructure::protobuf_decoder::decode_gen_metadata;
 
 /// Concrete DDD repository adapter reading local Antigravity SQLite conversation DBs.
@@ -41,6 +41,28 @@ impl SqliteConversationRepository {
         &self.conversations_dir
     }
 
+    fn extract_project_from_blob(bytes: &[u8]) -> Option<String> {
+        let needle = b"file:///";
+        let start = bytes
+            .windows(needle.len())
+            .position(|w| w == needle)?;
+        let slice = &bytes[start..];
+        let end = slice
+            .iter()
+            .position(|&b| b < 0x20 || b == b'"' || b == b'\'' || b >= 0x7f)
+            .unwrap_or(slice.len());
+        let uri = std::str::from_utf8(&slice[..end]).ok()?;
+        normalize_project_name(uri)
+    }
+
+    fn read_project_hint(conn: &Connection) -> Option<String> {
+        let mut stmt = conn
+            .prepare("SELECT data FROM trajectory_metadata_blob LIMIT 1")
+            .ok()?;
+        let blob: Vec<u8> = stmt.query_row([], |row| row.get(0)).ok()?;
+        Self::extract_project_from_blob(&blob)
+    }
+
     fn read_single_db(path: &Path) -> Vec<ApiCallRecord> {
         let Ok(meta) = fs::metadata(path) else {
             return Vec::new();
@@ -61,6 +83,12 @@ impl SqliteConversationRepository {
         };
         let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
 
+        let session_id = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(str::to_string);
+        let project = Self::read_project_hint(&conn);
+
         let Ok(mut stmt) = conn.prepare("SELECT data FROM gen_metadata") else {
             return Vec::new();
         };
@@ -70,7 +98,9 @@ impl SqliteConversationRepository {
 
         let mut records = Vec::new();
         for blob in rows.flatten() {
-            if let Some(rec) = decode_gen_metadata(&blob, month) {
+            if let Some(mut rec) = decode_gen_metadata(&blob, month) {
+                rec.session_id = session_id.clone();
+                rec.project = project.clone();
                 records.push(rec);
             }
         }

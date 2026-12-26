@@ -7,7 +7,9 @@ use serde_json::Value;
 
 use crate::domain::entities::ApiCallRecord;
 use crate::domain::repository::{ConversationRepository, DomainError};
-use crate::domain::value_objects::{ModelId, MonthKey, Provider, RequestId, TokenCount};
+use crate::domain::value_objects::{
+    normalize_project_name, ModelId, MonthKey, Provider, RequestId, TokenCount,
+};
 use crate::infrastructure::log_utils::{
     collect_files_with_extension, file_mtime_month, parse_rfc3339_month,
 };
@@ -61,7 +63,9 @@ impl ClaudeJsonlRepository {
         let file_stem = path
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or("session");
+            .unwrap_or("session")
+            .to_string();
+        let mut session_project: Option<String> = None;
 
         for (line_idx, line) in reader.lines().enumerate() {
             let Ok(line) = line else {
@@ -74,6 +78,12 @@ impl ClaudeJsonlRepository {
             let Ok(obj) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
+
+            if let Some(cwd) = obj.get("cwd").and_then(Value::as_str) {
+                if session_project.is_none() {
+                    session_project = normalize_project_name(cwd);
+                }
+            }
 
             if obj.get("type").and_then(Value::as_str) != Some("assistant") {
                 continue;
@@ -137,15 +147,17 @@ impl ClaudeJsonlRepository {
                     .as_deref()
                     .and_then(RequestId::new)
                     .or_else(|| RequestId::new(format!("claude:{file_stem}:{line_idx}"))),
+                session_id: Some(file_stem.clone()),
+                project: session_project.clone(),
                 model_id: ModelId::new(model_raw),
                 month,
                 input_uncached: TokenCount::new(input_uncached),
                 input_cached: TokenCount::new(cache_read),
                 output_total: TokenCount::new(output_tokens),
+                reasoning_tokens: TokenCount::ZERO,
             };
 
             if let Some(key) = req_id_str {
-                // In streaming JSONL logs, later rows carry final output_tokens.
                 let should_replace = deduped
                     .get(&key)
                     .is_none_or(|prev| record.total_tokens() >= prev.total_tokens());
@@ -188,25 +200,21 @@ mod tests {
     #[test]
     fn parses_and_deduplicates_streaming_claude_jsonl() {
         let mut tmp = NamedTempFile::new().unwrap();
-        // Synthetic zero-token message should be ignored.
         writeln!(
             tmp,
-            r#"{{"type":"assistant","timestamp":"2026-11-10T12:00:00Z","message":{{"id":"syn-1","model":"<synthetic>","usage":{{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}}}}"#
+            r#"{{"type":"assistant","cwd":"/home/josh/scarlet-worktrees/fix/apps","timestamp":"2026-11-10T12:00:00Z","message":{{"id":"syn-1","model":"<synthetic>","usage":{{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}}}}"#
         )
         .unwrap();
-        // Streaming chunk 1 (partial output tokens)
         writeln!(
             tmp,
-            r#"{{"type":"assistant","timestamp":"2026-11-10T12:01:00Z","message":{{"id":"msg_01","model":"claude-sonnet-5-6","usage":{{"input_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":2000,"output_tokens":25}}}}}}"#
+            r#"{{"type":"assistant","cwd":"/home/josh/scarlet-worktrees/fix/apps","timestamp":"2026-11-10T12:01:00Z","message":{{"id":"msg_01","model":"claude-sonnet-5-6","usage":{{"input_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":2000,"output_tokens":25}}}}}}"#
         )
         .unwrap();
-        // Streaming chunk 2 (final output tokens)
         writeln!(
             tmp,
-            r#"{{"type":"assistant","timestamp":"2026-11-10T12:01:05Z","message":{{"id":"msg_01","model":"claude-sonnet-5-6","usage":{{"input_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":2000,"output_tokens":340}}}}}}"#
+            r#"{{"type":"assistant","cwd":"/home/josh/scarlet-worktrees/fix/apps","timestamp":"2026-11-10T12:01:05Z","message":{{"id":"msg_01","model":"claude-sonnet-5-6","usage":{{"input_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":2000,"output_tokens":340}}}}}}"#
         )
         .unwrap();
-        // User message should be ignored.
         writeln!(
             tmp,
             r#"{{"type":"user","timestamp":"2026-11-10T12:02:00Z","message":{{"role":"user","content":"hi"}}}}"#
@@ -217,6 +225,7 @@ mod tests {
         assert_eq!(records.len(), 1);
         let rec = &records[0];
         assert_eq!(rec.provider, Provider::Claude);
+        assert_eq!(rec.project.as_deref(), Some("scarlet"));
         assert_eq!(rec.model_id.as_str(), "claude-sonnet-5-6");
         assert_eq!(rec.month, MonthKey::new(2026, 11).unwrap());
         assert_eq!(rec.input_uncached.value(), 600);

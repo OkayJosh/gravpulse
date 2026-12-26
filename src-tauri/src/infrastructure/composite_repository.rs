@@ -117,11 +117,14 @@ mod tests {
         let rec = ApiCallRecord {
             provider: Provider::Codex,
             request_id: RequestId::new("c-1"),
+            session_id: None,
+            project: None,
             model_id: ModelId::new("gpt-5.4"),
             month: MonthKey::new(2026, 11).unwrap(),
             input_uncached: TokenCount::new(100),
             input_cached: TokenCount::new(50),
             output_total: TokenCount::new(25),
+            reasoning_tokens: TokenCount::ZERO,
         };
         let composite = CompositeConversationRepository::new(
             vec![

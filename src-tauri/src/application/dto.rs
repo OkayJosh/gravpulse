@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::entities::{ModelShare, MonthlyComparison, ProviderSummary, TelemetrySnapshot};
+use crate::domain::entities::{
+    EfficiencyMetrics, LowCacheSession, ModelShare, MonthlyComparison, ProjectShare,
+    ProviderSummary, RateSource, TelemetrySnapshot,
+};
 
 /// Serializable DTO returned to the Next.js frontend over Tauri v2 IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -23,6 +26,8 @@ pub struct TelemetrySnapshotDto {
     pub output_comparison: MonthlyComparisonDto,
     pub model_shares: Vec<ModelShareDto>,
     pub providers: Vec<ProviderSummaryDto>,
+    pub projects: Vec<ProjectShareDto>,
+    pub efficiency: EfficiencyMetricsDto,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -52,6 +57,10 @@ pub struct ModelShareDto {
     pub token_share_percent: f64,
     pub estimated_cost_usd: f64,
     pub post_intro_cost_usd: f64,
+    pub input_per_m: f64,
+    pub cached_per_m: f64,
+    pub output_per_m: f64,
+    pub rate_source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -66,6 +75,44 @@ pub struct ProviderSummaryDto {
     pub total_tokens: u64,
     pub token_share_percent: f64,
     pub estimated_cost_usd: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectShareDto {
+    pub name: String,
+    pub calls: u64,
+    pub input_total: u64,
+    pub output_total: u64,
+    pub reasoning_tokens: u64,
+    pub total_tokens: u64,
+    pub token_share_percent: f64,
+    pub estimated_cost_usd: f64,
+    pub providers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LowCacheSessionDto {
+    pub provider: String,
+    pub session_id: String,
+    pub project: Option<String>,
+    pub calls: u64,
+    pub total_tokens: u64,
+    pub cache_hit_percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EfficiencyMetricsDto {
+    pub cache_hit_percent: f64,
+    pub cached_input: u64,
+    pub uncached_input: u64,
+    pub reasoning_tokens: u64,
+    pub output_tokens: u64,
+    pub reasoning_ratio_percent: f64,
+    pub low_cache_session_count: u64,
+    pub low_cache_sessions: Vec<LowCacheSessionDto>,
 }
 
 impl From<MonthlyComparison> for MonthlyComparisonDto {
@@ -84,6 +131,11 @@ impl From<MonthlyComparison> for MonthlyComparisonDto {
 
 impl From<ModelShare> for ModelShareDto {
     fn from(m: ModelShare) -> Self {
+        let rate_source = match m.rate_source {
+            RateSource::BuiltIn => "builtin",
+            RateSource::CustomOverride => "override",
+            RateSource::EstimatedFallback => "estimated",
+        };
         Self {
             slug: m.group.slug,
             display_name: m.group.display_name,
@@ -97,6 +149,10 @@ impl From<ModelShare> for ModelShareDto {
             token_share_percent: (m.token_share.value() * 10.0).round() / 10.0,
             estimated_cost_usd: m.estimated_cost.rounded_cents(),
             post_intro_cost_usd: m.post_intro_cost.rounded_cents(),
+            input_per_m: m.input_per_m,
+            cached_per_m: m.cached_per_m,
+            output_per_m: m.output_per_m,
+            rate_source: rate_source.to_string(),
         }
     }
 }
@@ -113,6 +169,50 @@ impl From<ProviderSummary> for ProviderSummaryDto {
             total_tokens: p.total_tokens.value(),
             token_share_percent: (p.token_share.value() * 10.0).round() / 10.0,
             estimated_cost_usd: p.estimated_cost.rounded_cents(),
+        }
+    }
+}
+
+impl From<ProjectShare> for ProjectShareDto {
+    fn from(p: ProjectShare) -> Self {
+        Self {
+            name: p.name,
+            calls: p.calls,
+            input_total: p.input_total.value(),
+            output_total: p.output_total.value(),
+            reasoning_tokens: p.reasoning_tokens.value(),
+            total_tokens: p.total_tokens.value(),
+            token_share_percent: (p.token_share.value() * 10.0).round() / 10.0,
+            estimated_cost_usd: p.estimated_cost.rounded_cents(),
+            providers: p.providers.into_iter().map(|pr| pr.slug().to_string()).collect(),
+        }
+    }
+}
+
+impl From<LowCacheSession> for LowCacheSessionDto {
+    fn from(s: LowCacheSession) -> Self {
+        Self {
+            provider: s.provider.slug().to_string(),
+            session_id: s.session_id,
+            project: s.project,
+            calls: s.calls,
+            total_tokens: s.total_tokens.value(),
+            cache_hit_percent: (s.cache_hit_percent.value() * 10.0).round() / 10.0,
+        }
+    }
+}
+
+impl From<EfficiencyMetrics> for EfficiencyMetricsDto {
+    fn from(e: EfficiencyMetrics) -> Self {
+        Self {
+            cache_hit_percent: (e.cache_hit_percent.value() * 10.0).round() / 10.0,
+            cached_input: e.cached_input.value(),
+            uncached_input: e.uncached_input.value(),
+            reasoning_tokens: e.reasoning_tokens.value(),
+            output_tokens: e.output_tokens.value(),
+            reasoning_ratio_percent: (e.reasoning_ratio_percent.value() * 10.0).round() / 10.0,
+            low_cache_session_count: e.low_cache_session_count,
+            low_cache_sessions: e.low_cache_sessions.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -137,6 +237,8 @@ impl From<TelemetrySnapshot> for TelemetrySnapshotDto {
             output_comparison: s.output_comparison.into(),
             model_shares: s.model_shares.into_iter().map(Into::into).collect(),
             providers: s.provider_summaries.into_iter().map(Into::into).collect(),
+            projects: s.project_shares.into_iter().map(Into::into).collect(),
+            efficiency: s.efficiency.into(),
         }
     }
 }

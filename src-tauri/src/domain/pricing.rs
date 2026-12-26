@@ -1,3 +1,4 @@
+use crate::domain::entities::RateSource;
 use crate::domain::value_objects::{ModelFamily, ModelGroup, TokenCount, UsdAmount};
 
 /// Standard API token pricing rates in USD per 1M tokens.
@@ -69,16 +70,28 @@ impl PricingCatalog {
 pub struct PricingCalculator;
 
 impl PricingCalculator {
+    /// Resolves the active standard rate together with its origin (`CustomOverride`, `BuiltIn`,
+    /// or `EstimatedFallback`).
+    pub fn resolve_current_rate_with_source(
+        group: &ModelGroup,
+        catalog: &PricingCatalog,
+    ) -> (PricingRate, RateSource) {
+        if let Some(custom) = catalog.find_override(&group.slug) {
+            return (custom, RateSource::CustomOverride);
+        }
+        if group.family != ModelFamily::Other {
+            return (Self::current_standard_rate(group.family), RateSource::BuiltIn);
+        }
+        (
+            Self::heuristic_fallback_rate(&group.slug),
+            RateSource::EstimatedFallback,
+        )
+    }
+
     /// Resolves the active standard rate for a model group, consulting optional local overrides
     /// first, then built-in rates, then a tier-based fallback heuristic for brand-new models.
     pub fn resolve_current_rate(group: &ModelGroup, catalog: &PricingCatalog) -> PricingRate {
-        if let Some(custom) = catalog.find_override(&group.slug) {
-            return custom;
-        }
-        if group.family != ModelFamily::Other {
-            return Self::current_standard_rate(group.family);
-        }
-        Self::heuristic_fallback_rate(&group.slug)
+        Self::resolve_current_rate_with_source(group, catalog).0
     }
 
     pub fn resolve_post_intro_rate(group: &ModelGroup, catalog: &PricingCatalog) -> PricingRate {

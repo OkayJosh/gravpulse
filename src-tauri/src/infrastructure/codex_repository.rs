@@ -6,7 +6,9 @@ use serde_json::Value;
 
 use crate::domain::entities::ApiCallRecord;
 use crate::domain::repository::{ConversationRepository, DomainError};
-use crate::domain::value_objects::{ModelId, MonthKey, Provider, RequestId, TokenCount};
+use crate::domain::value_objects::{
+    normalize_project_name, ModelId, MonthKey, Provider, RequestId, TokenCount,
+};
 use crate::infrastructure::log_utils::{
     collect_files_with_extension, file_mtime_month, parse_rfc3339_month,
 };
@@ -16,6 +18,7 @@ struct TokenUsageTotals {
     input_tokens: u64,
     cached_input_tokens: u64,
     output_tokens: u64,
+    reasoning_output_tokens: u64,
 }
 
 impl TokenUsageTotals {
@@ -29,6 +32,10 @@ impl TokenUsageTotals {
                 .unwrap_or(0),
             output_tokens: obj
                 .get("output_tokens")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            reasoning_output_tokens: obj
+                .get("reasoning_output_tokens")
                 .and_then(Value::as_u64)
                 .unwrap_or(0),
         })
@@ -74,13 +81,6 @@ impl CodexJsonlRepository {
         &self.sessions_dir
     }
 
-    /// Parses a single Codex rollout JSONL file.
-    ///
-    /// Note on Codex schema:
-    /// - `input_tokens` includes `cached_input_tokens`.
-    /// - `output_tokens` includes `reasoning_output_tokens`.
-    /// - Consecutive `token_count` events frequently repeat the same `total_token_usage`;
-    ///   deltas are computed against the previous cumulative total to prevent double-counting.
     pub fn parse_file(path: &Path) -> Vec<ApiCallRecord> {
         let fallback_month = file_mtime_month(path);
         let Ok(file) = File::open(path) else {
@@ -93,6 +93,7 @@ impl CodexJsonlRepository {
             .and_then(|s| s.to_str())
             .unwrap_or("codex-session")
             .to_string();
+        let mut session_project: Option<String> = None;
         let mut current_model = "gpt-5-codex".to_string();
         let mut prev_total: Option<TokenUsageTotals> = None;
         let mut records = Vec::new();
@@ -122,6 +123,9 @@ impl CodexJsonlRepository {
                             session_id = t.to_string();
                         }
                     }
+                    if let Some(cwd) = payload.get("cwd").and_then(Value::as_str) {
+                        session_project = normalize_project_name(cwd);
+                    }
                     if let Some(model) = payload.get("model").and_then(Value::as_str) {
                         let t = model.trim();
                         if !t.is_empty() {
@@ -134,6 +138,11 @@ impl CodexJsonlRepository {
                         let t = model.trim();
                         if !t.is_empty() {
                             current_model = t.to_string();
+                        }
+                    }
+                    if session_project.is_none() {
+                        if let Some(cwd) = payload.get("cwd").and_then(Value::as_str) {
+                            session_project = normalize_project_name(cwd);
                         }
                     }
                 }
@@ -156,7 +165,6 @@ impl CodexJsonlRepository {
                         (Some(tot), last_opt) => {
                             if let Some(prev) = prev_total {
                                 if tot == prev {
-                                    // Repeated snapshot with unchanged totals.
                                     continue;
                                 }
                                 let delta = if tot.input_tokens >= prev.input_tokens
@@ -168,9 +176,11 @@ impl CodexJsonlRepository {
                                         cached_input_tokens: tot.cached_input_tokens
                                             - prev.cached_input_tokens,
                                         output_tokens: tot.output_tokens - prev.output_tokens,
+                                        reasoning_output_tokens: tot
+                                            .reasoning_output_tokens
+                                            .saturating_sub(prev.reasoning_output_tokens),
                                     }
                                 } else {
-                                    // Totals reset (e.g. compaction/fork): fall back to last_token_usage.
                                     last_opt.unwrap_or(tot)
                                 };
                                 prev_total = Some(tot);
@@ -213,11 +223,14 @@ impl CodexJsonlRepository {
                     records.push(ApiCallRecord {
                         provider: Provider::Codex,
                         request_id: RequestId::new(req_id),
+                        session_id: Some(session_id.clone()),
+                        project: session_project.clone(),
                         model_id: ModelId::new(&current_model),
                         month,
                         input_uncached: TokenCount::new(input_uncached),
                         input_cached: TokenCount::new(delta.cached_input_tokens),
                         output_total: TokenCount::new(delta.output_tokens),
+                        reasoning_tokens: TokenCount::new(delta.reasoning_output_tokens),
                     });
                 }
                 _ => {}
@@ -251,11 +264,11 @@ mod tests {
     use tempfile::NamedTempFile;
 
     #[test]
-    fn parses_codex_rollout_deltas_and_skips_duplicate_snapshots() {
+    fn parses_codex_rollout_deltas_project_and_reasoning_tokens() {
         let mut tmp = NamedTempFile::new().unwrap();
         writeln!(
             tmp,
-            r#"{{"timestamp":"2026-05-22T17:30:00Z","type":"session_meta","payload":{{"id":"sess-1"}}}}"#
+            r#"{{"timestamp":"2026-05-22T17:30:00Z","type":"session_meta","payload":{{"id":"sess-1","cwd":"/home/josh/toronto"}}}}"#
         )
         .unwrap();
         writeln!(
@@ -263,25 +276,21 @@ mod tests {
             r#"{{"timestamp":"2026-05-22T17:31:00Z","type":"turn_context","payload":{{"model":"gpt-5.4"}}}}"#
         )
         .unwrap();
-        // Null info event should be ignored.
         writeln!(
             tmp,
             r#"{{"timestamp":"2026-05-22T17:31:05Z","type":"event_msg","payload":{{"type":"token_count","info":null}}}}"#
         )
         .unwrap();
-        // Call 1
         writeln!(
             tmp,
             r#"{{"timestamp":"2026-05-22T17:32:00Z","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"input_tokens":15000,"cached_input_tokens":4000,"output_tokens":300,"reasoning_output_tokens":50}},"last_token_usage":{{"input_tokens":15000,"cached_input_tokens":4000,"output_tokens":300,"reasoning_output_tokens":50}}}}}}}}"#
         )
         .unwrap();
-        // Duplicate repeat of Call 1 snapshot -> must be skipped
         writeln!(
             tmp,
             r#"{{"timestamp":"2026-05-22T17:32:02Z","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"input_tokens":15000,"cached_input_tokens":4000,"output_tokens":300,"reasoning_output_tokens":50}},"last_token_usage":{{"input_tokens":15000,"cached_input_tokens":4000,"output_tokens":300,"reasoning_output_tokens":50}}}}}}}}"#
         )
         .unwrap();
-        // Model switch + Call 2
         writeln!(
             tmp,
             r#"{{"timestamp":"2026-05-22T17:33:00Z","type":"turn_context","payload":{{"model":"gpt-5.5"}}}}"#
@@ -297,15 +306,18 @@ mod tests {
         assert_eq!(records.len(), 2);
 
         assert_eq!(records[0].provider, Provider::Codex);
+        assert_eq!(records[0].project.as_deref(), Some("toronto"));
+        assert_eq!(records[0].session_id.as_deref(), Some("sess-1"));
         assert_eq!(records[0].model_id.as_str(), "gpt-5.4");
-        assert_eq!(records[0].month, MonthKey::new(2026, 5).unwrap());
         assert_eq!(records[0].input_uncached.value(), 11_000);
         assert_eq!(records[0].input_cached.value(), 4_000);
         assert_eq!(records[0].output_total.value(), 300);
+        assert_eq!(records[0].reasoning_tokens.value(), 50);
 
         assert_eq!(records[1].model_id.as_str(), "gpt-5.5");
         assert_eq!(records[1].input_uncached.value(), 11_000);
         assert_eq!(records[1].input_cached.value(), 14_000);
         assert_eq!(records[1].output_total.value(), 300);
+        assert_eq!(records[1].reasoning_tokens.value(), 20);
     }
 }

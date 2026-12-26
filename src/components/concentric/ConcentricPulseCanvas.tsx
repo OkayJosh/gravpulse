@@ -9,6 +9,7 @@ import {
   formatUsd,
 } from "@/domain/telemetry/formatters";
 import {
+  colorForProvider,
   computeComparisonArcs,
   computeModelSegments,
   RING_RADII,
@@ -16,6 +17,7 @@ import {
 import type {
   HoverFocus,
   ProviderSlug,
+  RingLens,
   TelemetrySnapshot,
 } from "@/domain/telemetry/types";
 import { MinimalLegend } from "./MinimalLegend";
@@ -24,12 +26,18 @@ interface ConcentricPulseCanvasProps {
   snapshot: TelemetrySnapshot;
   selectedProvider?: ProviderSlug | null;
   onSelectProvider?: (provider: ProviderSlug | null) => void;
+  lens?: RingLens;
+  onLensChange?: (lens: RingLens) => void;
+  showCompactLegend?: boolean;
 }
 
 export function ConcentricPulseCanvas({
   snapshot,
   selectedProvider = null,
   onSelectProvider,
+  lens = "models",
+  onLensChange,
+  showCompactLegend = false,
 }: ConcentricPulseCanvasProps) {
   const [focus, setFocus] = useState<HoverFocus>({ kind: "none" });
 
@@ -55,14 +63,46 @@ export function ConcentricPulseCanvas({
     [snapshot.outputComparison]
   );
 
-  const modelSegments = useMemo(
-    () => computeModelSegments(RING_RADII.inner, snapshot.modelShares, 5),
-    [snapshot.modelShares]
-  );
+  const innerSegments = useMemo(() => {
+    if (lens === "providers") {
+      const asModelShape = snapshot.providers
+        .filter((p) => p.totalTokens > 0)
+        .map((p) => ({
+          slug: p.slug,
+          displayName: p.displayName,
+          calls: p.calls,
+          callSharePercent: p.callSharePercent,
+          inputUncached: 0,
+          inputCached: 0,
+          inputTotal: p.inputTotal,
+          outputTotal: p.outputTotal,
+          totalTokens: p.totalTokens,
+          tokenSharePercent: p.tokenSharePercent,
+          estimatedCostUsd: p.estimatedCostUsd,
+          postIntroCostUsd: p.estimatedCostUsd,
+          inputPerM: 0,
+          cachedPerM: 0,
+          outputPerM: 0,
+          rateSource: "builtin" as const,
+        }));
+      return computeModelSegments(RING_RADII.inner, asModelShape, 6).map(
+        (seg) => ({
+          ...seg,
+          color: colorForProvider(seg.slug),
+        })
+      );
+    }
+    return computeModelSegments(RING_RADII.inner, snapshot.modelShares, 5);
+  }, [lens, snapshot.modelShares, snapshot.providers]);
 
   const focusedModel =
     focus.kind === "model"
       ? snapshot.modelShares.find((m) => m.slug === focus.slug) ?? null
+      : null;
+
+  const focusedProvider =
+    focus.kind === "provider"
+      ? snapshot.providers.find((p) => p.slug === focus.slug) ?? null
       : null;
 
   const isPaused = focus.kind !== "none";
@@ -92,8 +132,12 @@ export function ConcentricPulseCanvas({
       >
         <svg
           role="img"
-          aria-label="Concentric pulsing rings showing monthly input tokens, monthly output tokens, and model share versus total API calls"
-          className="h-[520px] w-[520px] max-h-[82vw] max-w-[82vw] overflow-visible"
+          aria-label="Concentric pulsing rings showing monthly input tokens, monthly output tokens, and model or provider share versus total API calls"
+          className={`${
+            showCompactLegend
+              ? "h-[440px] w-[440px] max-h-[70vw] max-w-[70vw]"
+              : "h-[520px] w-[520px] max-h-[82vw] max-w-[82vw]"
+          } overflow-visible transition-all duration-300`}
           viewBox="0 0 560 560"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
@@ -119,13 +163,7 @@ export function ConcentricPulseCanvas({
               </feMerge>
             </filter>
 
-            <filter
-              id="bloom-violet"
-              x="-25%"
-              y="-25%"
-              width="150%"
-              height="150%"
-            >
+            <filter id="bloom-violet" x="-25%" y="-25%" width="150%" height="150%">
               <feGaussianBlur stdDeviation="4.5" result="blur1" />
               <feGaussianBlur stdDeviation="11" result="blur2" />
               <feMerge>
@@ -135,13 +173,7 @@ export function ConcentricPulseCanvas({
               </feMerge>
             </filter>
 
-            <filter
-              id="bloom-subtle"
-              x="-20%"
-              y="-20%"
-              width="140%"
-              height="140%"
-            >
+            <filter id="bloom-subtle" x="-20%" y="-20%" width="140%" height="140%">
               <feGaussianBlur stdDeviation="2.5" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
@@ -150,13 +182,11 @@ export function ConcentricPulseCanvas({
             </filter>
           </defs>
 
-          {/* 1. OUTER RING: Input Tokens (This Month vs. Last Month) */}
+          {/* 1. OUTER RING: Input Tokens */}
           <g
             data-testid="ring-input"
             className="cursor-pointer transition-opacity duration-300"
-            opacity={
-              focus.kind === "none" || focus.kind === "input" ? 1 : 0.35
-            }
+            opacity={focus.kind === "none" || focus.kind === "input" ? 1 : 0.35}
             onMouseEnter={() => setFocus({ kind: "input" })}
           >
             <circle
@@ -217,13 +247,11 @@ export function ConcentricPulseCanvas({
             )}
           </g>
 
-          {/* 2. MIDDLE RING: Output Tokens (This Month vs. Last Month) */}
+          {/* 2. MIDDLE RING: Output Tokens */}
           <g
             data-testid="ring-output"
             className="cursor-pointer transition-opacity duration-300"
-            opacity={
-              focus.kind === "none" || focus.kind === "output" ? 1 : 0.35
-            }
+            opacity={focus.kind === "none" || focus.kind === "output" ? 1 : 0.35}
             onMouseEnter={() => setFocus({ kind: "output" })}
           >
             <circle
@@ -284,7 +312,7 @@ export function ConcentricPulseCanvas({
             )}
           </g>
 
-          {/* 3. INNER RING: Token Share by Model vs. Whole API Calls */}
+          {/* 3. INNER RING: Models OR Providers lens */}
           <g data-testid="ring-models">
             <circle
               cx="280"
@@ -294,29 +322,44 @@ export function ConcentricPulseCanvas({
               strokeWidth="11"
               opacity="0.55"
             />
-            {modelSegments.map((seg) => {
+            {innerSegments.map((seg) => {
               const isHighlighted =
                 focus.kind === "none" ||
-                (focus.kind === "model" && focus.slug === seg.slug);
+                (focus.kind === "model" && focus.slug === seg.slug) ||
+                (focus.kind === "provider" && focus.slug === seg.slug);
               return (
                 <circle
-                  key={seg.slug}
-                  data-testid={`ring-model-${seg.slug}`}
+                  key={`${lens}-${seg.slug}`}
+                  data-testid={
+                    lens === "providers"
+                      ? `ring-provider-${seg.slug}`
+                      : `ring-model-${seg.slug}`
+                  }
                   className="wave-inner cursor-pointer transition-opacity duration-300"
                   cx="280"
                   cy="280"
                   r={RING_RADII.inner}
                   stroke={seg.color}
                   strokeWidth={
-                    focus.kind === "model" && focus.slug === seg.slug ? 13 : 11
+                    ((focus.kind === "model" || focus.kind === "provider") &&
+                      focus.slug === seg.slug) ||
+                    lens === "providers"
+                      ? 13
+                      : 11
                   }
+                  strokeLinecap={lens === "providers" ? "round" : "butt"}
                   strokeDasharray={seg.dashArray}
                   strokeDashoffset={seg.dashOffset}
                   transform="rotate(-90 280 280)"
                   filter="url(#bloom-subtle)"
                   opacity={isHighlighted ? 1 : 0.25}
                   onMouseEnter={() =>
-                    setFocus({ kind: "model", slug: seg.slug })
+                    lens === "providers"
+                      ? setFocus({
+                          kind: "provider",
+                          slug: seg.slug as ProviderSlug,
+                        })
+                      : setFocus({ kind: "model", slug: seg.slug })
                   }
                 >
                   {!isPaused && (
@@ -343,41 +386,13 @@ export function ConcentricPulseCanvas({
           </g>
 
           {/* Hairline cardinal ticks */}
-          <line
-            x1="280"
-            y1="24"
-            x2="280"
-            y2="36"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="1"
-          />
-          <line
-            x1="280"
-            y1="524"
-            x2="280"
-            y2="536"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="1"
-          />
-          <line
-            x1="24"
-            y1="280"
-            x2="36"
-            y2="280"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="1"
-          />
-          <line
-            x1="524"
-            y1="280"
-            x2="536"
-            y2="280"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="1"
-          />
+          <line x1="280" y1="24" x2="280" y2="36" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+          <line x1="280" y1="524" x2="280" y2="536" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+          <line x1="24" y1="280" x2="36" y2="280" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+          <line x1="524" y1="280" x2="536" y2="280" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
         </svg>
 
-        {/* 4. PULSING CENTER CORE (adapts cleanly on hover, zen at rest) */}
+        {/* 4. PULSING CENTER CORE */}
         <div
           data-testid="core-readout"
           className="wave-core pointer-events-none absolute flex h-44 w-44 flex-col items-center justify-center rounded-full border border-white/[0.04] bg-[#070b14]/75 text-center backdrop-blur-md transition-all duration-300"
@@ -391,7 +406,11 @@ export function ConcentricPulseCanvas({
             <>
               <span className="mono mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-cyan-400/75">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400" />
-                Total Pulse
+                {lens === "providers" && !selectedProvider
+                  ? "All Tools"
+                  : selectedProvider
+                    ? selectedProvider
+                    : "Total Pulse"}
               </span>
               <span className="mono text-4xl font-light tracking-tight text-white">
                 {formatCompactTokens(snapshot.totalTokens)}
@@ -452,20 +471,71 @@ export function ConcentricPulseCanvas({
                 {focusedModel.callSharePercent.toFixed(1)}%)
               </div>
               <div className="mono mt-1 text-[10px] text-emerald-400/90">
-                {formatUsd(focusedModel.estimatedCostUsd)} std
+                {formatUsd(focusedModel.estimatedCostUsd)}{" "}
+                {focusedModel.rateSource === "estimated" ? "est" : "std"}
+              </div>
+            </div>
+          )}
+
+          {focus.kind === "provider" && focusedProvider && (
+            <div data-testid="hover-detail-provider" className="px-3">
+              <span className="mono text-[10px] uppercase tracking-[0.16em] text-slate-300">
+                {focusedProvider.displayName}
+              </span>
+              <div className="mono mt-1 text-2xl font-light text-white">
+                {focusedProvider.tokenSharePercent.toFixed(1)}%
+              </div>
+              <div className="mono mt-0.5 text-[10px] text-slate-400">
+                {formatCompactTokens(focusedProvider.totalTokens)} ·{" "}
+                {formatCalls(focusedProvider.calls)} calls
+              </div>
+              <div className="mono mt-1 text-[10px] text-emerald-400/90">
+                {formatUsd(focusedProvider.estimatedCostUsd)} std
               </div>
             </div>
           )}
         </div>
       </div>
 
-      <MinimalLegend
-        snapshot={snapshot}
-        focus={focus}
-        onFocusChange={setFocus}
-        selectedProvider={selectedProvider}
-        onSelectProvider={onSelectProvider}
-      />
+      {/* Subtle inner-ring lens toggle (Models | Providers) */}
+      {onLensChange && (
+        <div
+          data-testid="lens-toggle"
+          className="mt-5 inline-flex items-center rounded-full border border-white/[0.08] bg-[#0a0f1c]/80 p-1 backdrop-blur-md"
+        >
+          {(["models", "providers"] as const).map((mode) => {
+            const active = lens === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`lens-btn-${mode}`}
+                onClick={() => {
+                  setFocus({ kind: "none" });
+                  onLensChange(mode);
+                }}
+                className={`rounded-full px-4 py-1 text-[12px] font-medium tracking-wide capitalize transition ${
+                  active
+                    ? "bg-white/[0.11] text-white shadow-[0_0_12px_rgba(255,255,255,0.06)]"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {mode}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!showCompactLegend && (
+        <MinimalLegend
+          snapshot={snapshot}
+          focus={focus}
+          onFocusChange={setFocus}
+          selectedProvider={selectedProvider}
+          onSelectProvider={onSelectProvider}
+        />
+      )}
     </div>
   );
 }

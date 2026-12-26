@@ -131,11 +131,14 @@ pub fn decode_gen_metadata(blob: &[u8], month: MonthKey) -> Option<ApiCallRecord
             return Some(ApiCallRecord {
                 provider: Provider::Antigravity,
                 request_id: req_id,
+                session_id: None,
+                project: None,
                 model_id: ModelId::new(model_str.unwrap_or_else(|| "unknown".to_string())),
                 month,
                 input_uncached: TokenCount::new(in_uncached.unwrap_or(0)),
                 input_cached: TokenCount::new(in_cached.unwrap_or(0)),
                 output_total: TokenCount::new(out_total.unwrap_or(0)),
+                reasoning_tokens: TokenCount::ZERO,
             });
         }
     }

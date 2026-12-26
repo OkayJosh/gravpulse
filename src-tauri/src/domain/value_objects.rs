@@ -224,8 +224,69 @@ impl ModelId {
     }
 }
 
+/// Normalizes a filesystem path or `file://` workspace URI into a concise repository label
+/// (e.g. `/home/josh/scarlet-worktrees/fix/apps/desktop` -> `scarlet`,
+/// `/home/josh/dependly-monorepo/dependlyapi` -> `dependly-monorepo`).
+pub fn normalize_project_name(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("file://")
+        .unwrap_or(trimmed)
+        .trim_end_matches('/');
+    if stripped.is_empty() {
+        return None;
+    }
+
+    let parts: Vec<&str> = stripped
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+
+    // Handle `/home/<user>/...` or `/Users/<user>/...` roots cleanly.
+    let home_offset = if (parts[0] == "home" || parts[0] == "Users") && parts.len() >= 3 {
+        2
+    } else {
+        0
+    };
+
+    let rel = &parts[home_offset..];
+    if rel.is_empty() {
+        return None;
+    }
+
+    // Skip scratch / hidden dot folders when possible.
+    if rel[0].starts_with('.') {
+        return Some(rel[0].to_string());
+    }
+
+    // Unwrap `Documents/antigravity/<repo>` or `Documents/<repo>`.
+    let candidate = if rel[0].eq_ignore_ascii_case("documents") && rel.len() >= 2 {
+        if rel[1].eq_ignore_ascii_case("antigravity") && rel.len() >= 3 {
+            rel[2]
+        } else {
+            rel[1]
+        }
+    } else {
+        rel[0]
+    };
+
+    // Collapse `<repo>-worktrees` into `<repo>`.
+    let normalized = candidate
+        .strip_suffix("-worktrees")
+        .unwrap_or(candidate)
+        .trim();
+
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized.to_string())
+    }
+}
+
 fn is_date_stamp(token: &str) -> bool {
-    // Matches YYYYMMDD or YYYY-MM-DD (when already split or joined)
     (token.len() == 8 && token.bytes().all(|b| b.is_ascii_digit()))
         || (token.len() == 4 && token.bytes().all(|b| b.is_ascii_digit()) && token.starts_with("20"))
 }
@@ -271,19 +332,14 @@ pub fn normalize_model_slug(raw: &str) -> String {
         })
         .collect();
 
-    let mut parts: Vec<&str> = sanitized
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .collect();
+    let mut parts: Vec<&str> = sanitized.split('-').filter(|s| !s.is_empty()).collect();
 
-    // Strip trailing date stamps (e.g. -20261101 or -2026-11-01) and effort suffixes.
     while parts.len() > 1 {
         let last = parts[parts.len() - 1];
         if is_date_stamp(last) || is_transient_suffix(last) {
             parts.pop();
             continue;
         }
-        // Handle trailing YYYY-MM-DD (two 2-digit tokens after a 4-digit year).
         if parts.len() >= 3
             && last.len() == 2
             && last.bytes().all(|b| b.is_ascii_digit())
@@ -313,7 +369,6 @@ pub fn humanize_model_slug(slug: &str) -> String {
     while i < raw_tokens.len() {
         let tok = raw_tokens[i];
 
-        // Merge single-digit version pairs like `6`, `0` -> `6.0` (e.g. claude-sonnet-6-0).
         if i + 1 < raw_tokens.len()
             && tok.len() == 1
             && tok.bytes().all(|b| b.is_ascii_digit())
@@ -326,8 +381,10 @@ pub fn humanize_model_slug(slug: &str) -> String {
             continue;
         }
 
-        // Format `gpt` followed by version number as `GPT-6`.
-        if tok == "gpt" && i + 1 < raw_tokens.len() && raw_tokens[i + 1].starts_with(|c: char| c.is_ascii_digit()) {
+        if tok == "gpt"
+            && i + 1 < raw_tokens.len()
+            && raw_tokens[i + 1].starts_with(|c: char| c.is_ascii_digit())
+        {
             out.push(format!("GPT-{}", raw_tokens[i + 1]));
             i += 2;
             continue;
@@ -337,14 +394,25 @@ pub fn humanize_model_slug(slug: &str) -> String {
             "gpt" => "GPT".to_string(),
             "ai" => "AI".to_string(),
             "llm" => "LLM".to_string(),
-            // Split compact trailing digits on known bare names like `gemma4` -> `Gemma 4`.
-            other if other.starts_with("gemma") && other.len() > 5 && other[5..].bytes().all(|b| b.is_ascii_digit()) => {
+            other
+                if other.starts_with("gemma")
+                    && other.len() > 5
+                    && other[5..].bytes().all(|b| b.is_ascii_digit()) =>
+            {
                 format!("Gemma {}", &other[5..])
             }
-            other if other.starts_with("grok") && other.len() > 4 && other[4..].bytes().all(|b| b.is_ascii_digit()) => {
+            other
+                if other.starts_with("grok")
+                    && other.len() > 4
+                    && other[4..].bytes().all(|b| b.is_ascii_digit()) =>
+            {
                 format!("Grok {}", &other[4..])
             }
-            other if other.starts_with("llama") && other.len() > 5 && other[5..].bytes().all(|b| b.is_ascii_digit()) => {
+            other
+                if other.starts_with("llama")
+                    && other.len() > 5
+                    && other[5..].bytes().all(|b| b.is_ascii_digit()) =>
+            {
                 format!("Llama {}", &other[5..])
             }
             other => {
@@ -367,23 +435,19 @@ pub fn humanize_model_slug(slug: &str) -> String {
 /// Logical model family used for pricing and ring grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ModelFamily {
-    // Gemini
     Gemini38Flash,
     Gemini4Neon,
     Gemini4Hydrogen,
     Gemini4Argon,
     Gemini4Carbon,
-    // Claude
     ClaudeOpus55,
     ClaudeOpus,
     ClaudeSonnet,
     ClaudeHaiku,
     ClaudeFable,
-    // Grok
     Grok47,
     Grok43,
     GrokBuild,
-    // OpenAI / Codex
     Gpt55,
     Gpt54,
     Gpt54Mini,
@@ -395,7 +459,6 @@ pub enum ModelFamily {
     Gpt5Codex,
     Gpt41,
     Gpt4,
-    // Fallback / dynamically tracked models
     Other,
 }
 
@@ -492,7 +555,6 @@ impl MonthKey {
         self.month
     }
 
-    /// Returns the immediately preceding calendar month, handling January -> December rollover.
     pub fn previous(self) -> Self {
         if self.month == 1 {
             Self {
@@ -594,6 +656,29 @@ mod tests {
         assert_eq!(Provider::parse("grok-build"), Some(Provider::Grok));
         assert_eq!(Provider::parse("codex"), Some(Provider::Codex));
         assert_eq!(Provider::parse("unknown"), None);
+    }
+
+    #[test]
+    fn normalizes_project_names_across_providers() {
+        assert_eq!(
+            normalize_project_name("file:///home/okayjosh/expedier").as_deref(),
+            Some("expedier")
+        );
+        assert_eq!(
+            normalize_project_name("/home/okayjosh/scarlet-worktrees/fedora-linux/apps/desktop")
+                .as_deref(),
+            Some("scarlet")
+        );
+        assert_eq!(
+            normalize_project_name("/home/okayjosh/dependly-monorepo/dependlyapi").as_deref(),
+            Some("dependly-monorepo")
+        );
+        assert_eq!(
+            normalize_project_name("/home/okayjosh/Documents/antigravity/zealous-goodall")
+                .as_deref(),
+            Some("zealous-goodall")
+        );
+        assert_eq!(normalize_project_name(""), None);
     }
 
     #[test]
