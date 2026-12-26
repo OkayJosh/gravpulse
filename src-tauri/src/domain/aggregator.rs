@@ -100,9 +100,22 @@ impl TelemetryAggregator {
         for rec in records {
             if let Some(ref req_id) = rec.request_id {
                 if !seen_ids.insert(req_id.clone()) {
-                    deduplicated_calls += 1;
+                    if rec.month == reference_month {
+                        deduplicated_calls += 1;
+                    }
                     continue;
                 }
+            }
+
+            if rec.month == previous_month {
+                if provider_filter.is_none_or(|filter| rec.provider == filter) {
+                    prev_in = prev_in + rec.total_input();
+                    prev_out = prev_out + rec.output_total;
+                }
+                continue;
+            }
+            if rec.month != reference_month {
+                continue;
             }
 
             let group = rec.model_id.group();
@@ -131,14 +144,9 @@ impl TelemetryAggregator {
             total_output = total_output + rec.output_total;
             total_reasoning = total_reasoning + rec.reasoning_tokens;
 
-            if rec.month == reference_month {
-                cur_in_uncached = cur_in_uncached + rec.input_uncached;
-                cur_in_cached = cur_in_cached + rec.input_cached;
-                cur_out = cur_out + rec.output_total;
-            } else if rec.month == previous_month {
-                prev_in = prev_in + rec.total_input();
-                prev_out = prev_out + rec.output_total;
-            }
+            cur_in_uncached = cur_in_uncached + rec.input_uncached;
+            cur_in_cached = cur_in_cached + rec.input_cached;
+            cur_out = cur_out + rec.output_total;
 
             let entry = by_model.entry(group).or_default();
             entry.calls += 1;
@@ -422,9 +430,10 @@ mod tests {
             ),
         ];
 
-        let snap = TelemetryAggregator::aggregate(records, MonthKey::new(2026, 11).unwrap());
+        let snap = TelemetryAggregator::aggregate(records.clone(), MonthKey::new(2026, 11).unwrap());
 
-        assert_eq!(snap.total_calls, 2);
+        assert_eq!(snap.total_calls, 1);
+        assert_eq!(snap.total_tokens.value(), 4_200);
         assert_eq!(snap.deduplicated_calls, 1);
         assert_eq!(snap.input_comparison.current_tokens.value(), 4_000);
         assert_eq!(snap.input_comparison.previous_tokens.value(), 1_000);
@@ -432,8 +441,14 @@ mod tests {
         assert_eq!(snap.output_comparison.current_tokens.value(), 200);
         assert_eq!(snap.output_comparison.previous_tokens.value(), 50);
         assert!((snap.output_comparison.delta_percent.unwrap() - 300.0).abs() < 1e-6);
-        assert_eq!(snap.model_shares.len(), 2);
+        assert_eq!(snap.model_shares.len(), 1);
         assert_eq!(snap.model_shares[0].group.family, ModelFamily::Gemini4Neon);
+
+        let oct = TelemetryAggregator::aggregate(records, MonthKey::new(2026, 10).unwrap());
+        assert_eq!(oct.total_calls, 1);
+        assert_eq!(oct.total_tokens.value(), 1_050);
+        assert_eq!(oct.model_shares[0].group.family, ModelFamily::Gemini38Flash);
+        assert!(oct.input_comparison.delta_percent.is_none());
     }
 
     #[test]

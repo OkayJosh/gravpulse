@@ -108,10 +108,10 @@ mod tests {
 
         assert_eq!(dto.current_month, "2026-11");
         assert_eq!(dto.previous_month, "2026-10");
-        assert_eq!(dto.total_calls, 3);
+        assert_eq!(dto.total_calls, 2);
         assert_eq!(dto.input_comparison.current_tokens, 2_500_000);
         assert_eq!(dto.input_comparison.previous_tokens, 1_000_000);
-        assert_eq!(dto.model_shares.len(), 3);
+        assert_eq!(dto.model_shares.len(), 2);
         assert_eq!(dto.model_shares[0].slug, "gemini-4-neon");
         assert_eq!(dto.providers.len(), 4);
 
