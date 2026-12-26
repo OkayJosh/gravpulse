@@ -3,6 +3,7 @@ pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,9 +20,11 @@ use crate::presentation::commands::{get_telemetry_snapshot, AppState};
 pub fn run() {
     let repository = Arc::new(CompositeConversationRepository::default_local());
     let active_provider: Arc<Mutex<Option<Provider>>> = Arc::new(Mutex::new(None));
+    let scan_in_flight = Arc::new(AtomicBool::new(false));
 
     let watcher_repo = Arc::clone(&repository);
     let watcher_provider = Arc::clone(&active_provider);
+    let watcher_busy = Arc::clone(&scan_in_flight);
 
     tauri::Builder::default()
         .manage(AppState {
@@ -31,16 +34,26 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let mut dirs = watcher_repo.watch_dirs().to_vec();
-            if let Some(pricing_dir) = default_pricing_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
+            if let Some(pricing_dir) =
+                default_pricing_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+            {
                 dirs.push(pricing_dir);
             }
-            spawn_conversations_watcher(dirs, Duration::from_secs(2), move || {
+            spawn_conversations_watcher(dirs, Duration::from_secs(3), move || {
+                // Skip overlapping refreshes while a scan is already running.
+                if watcher_busy
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_err()
+                {
+                    return;
+                }
                 let selected = watcher_provider.lock().ok().and_then(|g| *g);
                 let pricing = load_default_pricing_catalog();
                 let uc = GetTelemetrySnapshotUseCase::new(watcher_repo.as_ref());
                 if let Ok(snapshot) = uc.execute_with_pricing(None, selected, &pricing) {
                     let _ = handle.emit("telemetry:updated", snapshot);
                 }
+                watcher_busy.store(false, Ordering::SeqCst);
             });
             Ok(())
         })

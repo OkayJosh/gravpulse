@@ -14,7 +14,7 @@ pub struct AppState {
 }
 
 #[tauri::command]
-pub fn get_telemetry_snapshot(
+pub async fn get_telemetry_snapshot(
     state: State<'_, AppState>,
     reference_month: Option<String>,
     provider: Option<String>,
@@ -37,9 +37,15 @@ pub fn get_telemetry_snapshot(
         *active = parsed_provider;
     }
 
-    let pricing_catalog = load_default_pricing_catalog();
-    let use_case = GetTelemetrySnapshotUseCase::new(state.repository.as_ref());
-    use_case
-        .execute_with_pricing(parsed_month, parsed_provider, &pricing_catalog)
-        .map_err(|e| e.to_string())
+    // Run disk/SQLite scanning off the GTK/Wayland main UI thread so the window never freezes.
+    let repository = Arc::clone(&state.repository);
+    tauri::async_runtime::spawn_blocking(move || {
+        let pricing_catalog = load_default_pricing_catalog();
+        let use_case = GetTelemetrySnapshotUseCase::new(repository.as_ref());
+        use_case
+            .execute_with_pricing(parsed_month, parsed_provider, &pricing_catalog)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("telemetry task failed: {e}"))?
 }

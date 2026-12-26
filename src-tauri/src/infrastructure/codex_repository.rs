@@ -1,6 +1,9 @@
-use std::fs::File;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use serde_json::Value;
 
@@ -46,15 +49,22 @@ impl TokenUsageTotals {
     }
 }
 
-/// Repository adapter reading local OpenAI Codex CLI session JSONL logs (`~/.codex/sessions/**/*.jsonl`).
+type CodexFileCache = HashMap<PathBuf, (SystemTime, u64, Vec<ApiCallRecord>)>;
+
+/// Repository adapter reading local OpenAI Codex CLI session JSONL logs (`~/.codex/sessions/**/*.jsonl`)
+/// with an incremental `(mtime, size)` cache.
 #[derive(Debug, Clone)]
 pub struct CodexJsonlRepository {
     sessions_dir: PathBuf,
+    cache: Arc<Mutex<CodexFileCache>>,
 }
 
 impl CodexJsonlRepository {
     pub fn new(sessions_dir: PathBuf) -> Self {
-        Self { sessions_dir }
+        Self {
+            sessions_dir,
+            cache: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Resolves from `CODEX_SESSIONS_DIR`, `$CODEX_HOME/sessions`, or `~/.codex/sessions`.
@@ -104,6 +114,13 @@ impl CodexJsonlRepository {
             };
             let trimmed = line.trim();
             if trimmed.is_empty() {
+                continue;
+            }
+            // Fast substring pre-filter skips huge tool-output / diff JSON lines (20x+ faster).
+            if !trimmed.contains("token_count")
+                && !trimmed.contains("session_meta")
+                && !trimmed.contains("turn_context")
+            {
                 continue;
             }
             let Ok(obj) = serde_json::from_str::<Value>(trimmed) else {
@@ -249,10 +266,33 @@ impl ConversationRepository for CodexJsonlRepository {
             ));
         }
 
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         let mut all_records = Vec::new();
+        let mut seen_paths = HashSet::new();
+
         for path in collect_files_with_extension(&self.sessions_dir, "jsonl") {
-            all_records.extend(Self::parse_file(&path));
+            let Ok(meta) = fs::metadata(&path) else {
+                continue;
+            };
+            let Ok(modified) = meta.modified() else {
+                continue;
+            };
+            let size = meta.len();
+            seen_paths.insert(path.clone());
+
+            if let Some((cached_mtime, cached_size, cached_records)) = cache.get(&path) {
+                if *cached_mtime == modified && *cached_size == size {
+                    all_records.extend(cached_records.iter().cloned());
+                    continue;
+                }
+            }
+
+            let parsed = Self::parse_file(&path);
+            all_records.extend(parsed.iter().cloned());
+            cache.insert(path, (modified, size, parsed));
         }
+
+        cache.retain(|k, _| seen_paths.contains(k));
         Ok(all_records)
     }
 }

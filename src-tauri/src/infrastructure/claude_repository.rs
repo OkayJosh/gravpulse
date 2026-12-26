@@ -75,6 +75,12 @@ impl ClaudeJsonlRepository {
             if trimmed.is_empty() {
                 continue;
             }
+            // Fast substring pre-filter skips large tool-result / user lines.
+            if !trimmed.contains("\"assistant\"")
+                && !(session_project.is_none() && trimmed.contains("\"cwd\""))
+            {
+                continue;
+            }
             let Ok(obj) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
