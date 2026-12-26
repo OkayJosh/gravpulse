@@ -203,4 +203,42 @@ describe("PulseShareModal", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /anonymize repos/i }));
     expect(modal.innerHTML).toContain(`Top repo: ${topRepo}`);
   });
+
+  it("uses a CSP-safe data URL and shows explicit feedback when PNG export fails", async () => {
+    const OriginalImage = globalThis.Image;
+    let capturedSrc = "";
+
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(val: string) {
+        capturedSrc = val;
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    vi.stubGlobal("Image", MockImage);
+
+    try {
+      render(
+        <PulseShareModal
+          open
+          onClose={vi.fn()}
+          snapshot={DEMO_SNAPSHOT}
+          lens="providers"
+        />
+      );
+
+      fireEvent.click(screen.getByTestId("save-png-btn"));
+      await waitFor(() =>
+        expect(screen.getByTestId("save-png-error")).toHaveTextContent(
+          "Could not render card preview to PNG."
+        )
+      );
+      expect(capturedSrc.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(
+        true
+      );
+    } finally {
+      vi.stubGlobal("Image", OriginalImage);
+    }
+  });
 });

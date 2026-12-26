@@ -192,7 +192,10 @@ export function PulseShareModal({
 }: PulseShareModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [anonymizeRepos, setAnonymizeRepos] = useState(true);
-  const [status, setStatus] = useState<string | null>(null);
+  const [savingPng, setSavingPng] = useState(false);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [copiedSvg, setCopiedSvg] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const svgMarkup = useMemo(
     () => buildPulseCardSvg(snapshot, lens, !anonymizeRepos),
@@ -203,6 +206,9 @@ export function PulseShareModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      setSavedPath(null);
+      setCopiedSvg(false);
+      setErrorMsg(null);
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
     } else if (!open && dialog.open) {
@@ -214,44 +220,82 @@ export function PulseShareModal({
   if (!open) return null;
 
   const handleCopySvg = async () => {
+    setErrorMsg(null);
     try {
       await navigator.clipboard.writeText(svgMarkup);
-      setStatus("SVG copied");
-      setTimeout(() => setStatus(null), 1800);
+      setCopiedSvg(true);
+      setTimeout(() => setCopiedSvg(false), 2000);
     } catch {
-      setStatus("Copy unavailable");
-      setTimeout(() => setStatus(null), 1800);
+      setErrorMsg("Could not copy SVG to clipboard.");
     }
   };
 
   const handleSavePng = () => {
-    const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+    setSavingPng(true);
+    setSavedPath(null);
+    setErrorMsg(null);
+
+    // Use a data URL (not blob:) so Tauri's CSP `img-src 'self' data:` allows loading the SVG.
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      svgMarkup
+    )}`;
+    const filename = `gravpulse-${snapshot.currentMonth}.png`;
     const img = new Image();
+
+    img.onerror = () => {
+      setSavingPng(false);
+      setErrorMsg("Could not render card preview to PNG.");
+    };
+
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = 1120;
       canvas.height = 1220;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        URL.revokeObjectURL(url);
+        setSavingPng(false);
+        setErrorMsg("Canvas context is unavailable.");
         return;
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      canvas.toBlob((png) => {
-        if (!png) return;
-        const a = document.createElement("a");
-        const pngUrl = URL.createObjectURL(png);
-        a.href = pngUrl;
-        a.download = `gravpulse-${snapshot.currentMonth}.png`;
-        a.click();
-        URL.revokeObjectURL(pngUrl);
-        setStatus("PNG saved");
-        setTimeout(() => setStatus(null), 1800);
+
+      canvas.toBlob(async (png) => {
+        if (!png) {
+          setSavingPng(false);
+          setErrorMsg("PNG encoding failed.");
+          return;
+        }
+        try {
+          if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+            const bytes = Array.from(new Uint8Array(await png.arrayBuffer()));
+            const { invoke } = await import("@tauri-apps/api/core");
+            const path = await invoke<string>("save_pulse_card_png", {
+              filename,
+              pngBytes: bytes,
+            });
+            setSavedPath(path);
+          } else {
+            const pngUrl = URL.createObjectURL(png);
+            const a = document.createElement("a");
+            a.href = pngUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+            setSavedPath(`Downloads/${filename}`);
+          }
+        } catch (err: unknown) {
+          setErrorMsg(
+            err instanceof Error ? err.message : `Failed to save ${filename}`
+          );
+        } finally {
+          setSavingPng(false);
+        }
       }, "image/png");
     };
-    img.src = url;
+
+    img.src = dataUrl;
   };
 
   return (
@@ -297,27 +341,53 @@ export function PulseShareModal({
         </label>
 
         <div className="flex items-center gap-2">
-          {status && (
-            <span className="mono text-[10px] text-emerald-400">{status}</span>
-          )}
           <button
             type="button"
             data-testid="copy-svg-btn"
             onClick={handleCopySvg}
-            className="rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-1.5 text-xs text-slate-200 transition hover:border-white/25 hover:text-white"
+            className={`rounded-lg border px-3 py-1.5 text-xs transition ${
+              copiedSvg
+                ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
+                : "border-white/[0.12] bg-white/[0.04] text-slate-200 hover:border-white/25 hover:text-white"
+            }`}
           >
-            Copy SVG
+            {copiedSvg ? "Copied ✓" : "Copy SVG"}
           </button>
           <button
             type="button"
             data-testid="save-png-btn"
+            disabled={savingPng}
             onClick={handleSavePng}
-            className="rounded-lg bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-[#041016] shadow-[0_0_20px_rgba(34,211,238,0.28)] transition hover:bg-cyan-300"
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+              savedPath
+                ? "bg-emerald-400 text-[#041410] shadow-[0_0_20px_rgba(52,211,153,0.3)] hover:bg-emerald-300"
+                : "bg-cyan-400 text-[#041016] shadow-[0_0_20px_rgba(34,211,238,0.28)] hover:bg-cyan-300"
+            }`}
           >
-            Save PNG
+            {savingPng ? "Saving…" : savedPath ? "Saved ✓" : "Save PNG"}
           </button>
         </div>
       </div>
+
+      {savedPath && (
+        <p
+          role="status"
+          data-testid="save-png-status"
+          className="mono mt-2.5 truncate rounded-lg border border-emerald-400/20 bg-emerald-400/[0.06] px-3 py-1.5 text-[11px] text-emerald-300"
+          title={savedPath}
+        >
+          Saved PNG to {savedPath}
+        </p>
+      )}
+      {errorMsg && (
+        <p
+          role="alert"
+          data-testid="save-png-error"
+          className="mono mt-2.5 rounded-lg border border-rose-400/25 bg-rose-500/[0.08] px-3 py-1.5 text-[11px] text-rose-300"
+        >
+          {errorMsg}
+        </p>
+      )}
     </dialog>
   );
 }

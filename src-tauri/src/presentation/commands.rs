@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::State;
@@ -102,4 +103,90 @@ pub async fn save_pricing_override(
     })
     .await
     .map_err(|e| format!("pricing save task failed: {e}"))?
+}
+
+const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+const MAX_PNG_BYTES: usize = 20 * 1024 * 1024;
+
+fn sanitize_png_filename(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || !trimmed.ends_with(".png")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return Err(format!("Invalid PNG filename: {raw}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn write_pulse_card_png(dir: &Path, filename: &str, png_bytes: &[u8]) -> Result<PathBuf, String> {
+    let clean_name = sanitize_png_filename(filename)?;
+    if png_bytes.len() < PNG_MAGIC.len() || &png_bytes[..PNG_MAGIC.len()] != PNG_MAGIC {
+        return Err("Exported data is not a valid PNG image".to_string());
+    }
+    if png_bytes.len() > MAX_PNG_BYTES {
+        return Err("Exported PNG exceeds maximum allowed size".to_string());
+    }
+
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Failed to create Downloads directory: {e}"))?;
+
+    let target = dir.join(&clean_name);
+    let tmp = dir.join(format!(".{clean_name}.tmp"));
+    std::fs::write(&tmp, png_bytes).map_err(|e| format!("Failed to write PNG: {e}"))?;
+    std::fs::rename(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("Failed to finalize PNG: {e}")
+    })?;
+
+    Ok(target)
+}
+
+#[tauri::command]
+pub async fn save_pulse_card_png(
+    filename: String,
+    png_bytes: Vec<u8>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = dirs::download_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+            .ok_or_else(|| "Unable to resolve local Downloads directory".to_string())?;
+        let saved = write_pulse_card_png(&dir, &filename, &png_bytes)?;
+        Ok(saved.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| format!("PNG save task failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_valid_png_atomically_into_target_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut bytes = PNG_MAGIC.to_vec();
+        bytes.extend_from_slice(&[0u8; 32]);
+
+        let saved = write_pulse_card_png(tmp.path(), "gravpulse-2026-12.png", &bytes).unwrap();
+        assert_eq!(saved, tmp.path().join("gravpulse-2026-12.png"));
+        assert_eq!(std::fs::read(&saved).unwrap(), bytes);
+        assert!(!tmp.path().join(".gravpulse-2026-12.png.tmp").exists());
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_non_png_payloads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut bytes = PNG_MAGIC.to_vec();
+        bytes.extend_from_slice(&[0u8; 8]);
+
+        assert!(write_pulse_card_png(tmp.path(), "../evil.png", &bytes).is_err());
+        assert!(write_pulse_card_png(tmp.path(), "card.svg", &bytes).is_err());
+        assert!(write_pulse_card_png(tmp.path(), "card.png", b"not a png").is_err());
+    }
 }
