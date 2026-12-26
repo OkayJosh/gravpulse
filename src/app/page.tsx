@@ -1,29 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { defaultTelemetryGateway } from "@/application/telemetry/gateway";
+import {
+  defaultTelemetryGateway,
+  type SavePricingOverrideInput,
+} from "@/application/telemetry/gateway";
 import { useTelemetry } from "@/application/telemetry/useTelemetry";
 import { ConcentricPulseCanvas } from "@/components/concentric/ConcentricPulseCanvas";
 import { InsightDrawer } from "@/components/concentric/InsightDrawer";
+import { MonthSwitcher } from "@/components/concentric/MonthSwitcher";
+import { PulseShareModal } from "@/components/concentric/PulseShareModal";
 import { WindowChrome } from "@/components/concentric/WindowChrome";
+import { currentMonthKey } from "@/domain/telemetry/monthUtils";
 import type { ProviderSlug, RingLens } from "@/domain/telemetry/types";
 
 export default function HomePage() {
   const [selectedProvider, setSelectedProvider] =
     useState<ProviderSlug | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() =>
+    currentMonthKey()
+  );
   const [lens, setLens] = useState<RingLens>("providers");
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
 
-  const { snapshot, loading, error } = useTelemetry(
+  const { snapshot, loading, error, setSnapshot } = useTelemetry(
     defaultTelemetryGateway,
-    undefined,
+    selectedMonth,
     selectedProvider
   );
 
-  // Keyboard shortcut: press `i` to toggle the Insight Drawer.
+  const handleSavePricing = useCallback(
+    async (
+      input: Omit<SavePricingOverrideInput, "referenceMonth" | "provider">
+    ) => {
+      const updated = await defaultTelemetryGateway.savePricingOverride({
+        ...input,
+        referenceMonth: selectedMonth,
+        provider: selectedProvider,
+      });
+      setSnapshot(updated);
+    },
+    [selectedMonth, selectedProvider, setSnapshot]
+  );
+
+  // Keyboard shortcut: press `i` to toggle the Insight Drawer (skip while typing in inputs).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (
         e.key.toLowerCase() === "i" &&
         !e.metaKey &&
@@ -66,6 +99,12 @@ export default function HomePage() {
       <main className="relative z-10 flex h-full w-full flex-col lg:flex-row">
         <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-8">
           <div className="ambient-glow" aria-hidden="true" />
+
+          {/* Minimal month switcher centered above the rings */}
+          <div className="mb-3">
+            <MonthSwitcher month={selectedMonth} onChange={setSelectedMonth} />
+          </div>
+
           {loading && (
             <div
               role="status"
@@ -106,9 +145,20 @@ export default function HomePage() {
           <InsightDrawer
             snapshot={snapshot}
             onClose={() => setDrawerOpen(false)}
+            onOpenShare={() => setShareOpen(true)}
+            onSavePricing={handleSavePricing}
           />
         )}
       </main>
+
+      {snapshot && (
+        <PulseShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          snapshot={snapshot}
+          lens={lens}
+        />
+      )}
     </div>
   );
 }

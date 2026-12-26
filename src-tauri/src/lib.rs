@@ -10,26 +10,29 @@ use std::time::Duration;
 use tauri::Emitter;
 
 use crate::application::get_snapshot::GetTelemetrySnapshotUseCase;
-use crate::domain::value_objects::Provider;
+use crate::domain::value_objects::{MonthKey, Provider};
 use crate::infrastructure::composite_repository::CompositeConversationRepository;
 use crate::infrastructure::fs_watcher::spawn_conversations_watcher;
 use crate::infrastructure::pricing_config::{default_pricing_path, load_default_pricing_catalog};
-use crate::presentation::commands::{get_telemetry_snapshot, AppState};
+use crate::presentation::commands::{get_telemetry_snapshot, save_pricing_override, AppState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let repository = Arc::new(CompositeConversationRepository::default_local());
     let active_provider: Arc<Mutex<Option<Provider>>> = Arc::new(Mutex::new(None));
+    let active_month: Arc<Mutex<Option<MonthKey>>> = Arc::new(Mutex::new(None));
     let scan_in_flight = Arc::new(AtomicBool::new(false));
 
     let watcher_repo = Arc::clone(&repository);
     let watcher_provider = Arc::clone(&active_provider);
+    let watcher_month = Arc::clone(&active_month);
     let watcher_busy = Arc::clone(&scan_in_flight);
 
     tauri::Builder::default()
         .manage(AppState {
             repository,
             active_provider,
+            active_month,
         })
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -47,17 +50,23 @@ pub fn run() {
                 {
                     return;
                 }
-                let selected = watcher_provider.lock().ok().and_then(|g| *g);
+                let selected_provider = watcher_provider.lock().ok().and_then(|g| *g);
+                let selected_month = watcher_month.lock().ok().and_then(|g| *g);
                 let pricing = load_default_pricing_catalog();
                 let uc = GetTelemetrySnapshotUseCase::new(watcher_repo.as_ref());
-                if let Ok(snapshot) = uc.execute_with_pricing(None, selected, &pricing) {
+                if let Ok(snapshot) =
+                    uc.execute_with_pricing(selected_month, selected_provider, &pricing)
+                {
                     let _ = handle.emit("telemetry:updated", snapshot);
                 }
                 watcher_busy.store(false, Ordering::SeqCst);
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_telemetry_snapshot])
+        .invoke_handler(tauri::generate_handler![
+            get_telemetry_snapshot,
+            save_pricing_override
+        ])
         .run(tauri::generate_context!())
         .expect("error while running GravPulse");
 }

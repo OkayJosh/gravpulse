@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEMO_SNAPSHOT } from "@/application/telemetry/gateway";
+import { currentMonthKey, shiftMonthKey } from "@/domain/telemetry/monthUtils";
 import { ConcentricPulseCanvas } from "../ConcentricPulseCanvas";
 import { InsightDrawer } from "../InsightDrawer";
+import { MonthSwitcher } from "../MonthSwitcher";
+import { PulseShareModal } from "../PulseShareModal";
 
 describe("ConcentricPulseCanvas", () => {
   it("renders concentric rings and default center core readout", () => {
@@ -106,5 +109,96 @@ describe("InsightDrawer", () => {
     fireEvent.click(screen.getByTestId("drawer-tab-pricing"));
     expect(screen.getByTestId("drawer-panel-pricing")).toHaveTextContent("Active Model Rates");
     expect(screen.getByTestId("drawer-panel-pricing")).toHaveTextContent("Gemini 3.8 Flash");
+  });
+
+  it("shows post-intro rate impact alert and saves inline pricing overrides", async () => {
+    const onSavePricing = vi.fn().mockResolvedValue(undefined);
+    const onOpenShare = vi.fn();
+
+    render(
+      <InsightDrawer
+        snapshot={DEMO_SNAPSHOT}
+        onOpenShare={onOpenShare}
+        onSavePricing={onSavePricing}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("open-share-btn"));
+    expect(onOpenShare).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("drawer-tab-pricing"));
+    expect(screen.getByTestId("post-intro-alert")).toHaveTextContent(
+      "Post-intro rate impact"
+    );
+
+    const targetModel = DEMO_SNAPSHOT.modelShares[0];
+    fireEvent.click(screen.getByTestId(`pricing-card-${targetModel.slug}`));
+    expect(screen.getByTestId("inline-rate-editor")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("rate-input-in"), {
+      target: { value: "2.5" },
+    });
+    fireEvent.change(screen.getByTestId("rate-input-cached"), {
+      target: { value: "0.25" },
+    });
+    fireEvent.change(screen.getByTestId("rate-input-out"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByTestId("rate-save-btn"));
+
+    await waitFor(() => expect(onSavePricing).toHaveBeenCalledTimes(1));
+    expect(onSavePricing).toHaveBeenCalledWith({
+      pattern: targetModel.slug.split("-").slice(0, -1).join("-"),
+      inputPerM: 2.5,
+      cachedPerM: 0.25,
+      outputPerM: 12,
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId("inline-rate-editor")).not.toBeInTheDocument()
+    );
+  });
+});
+
+describe("MonthSwitcher", () => {
+  it("disables next month at current calendar month and emits shifted months", () => {
+    const onChange = vi.fn();
+    const now = currentMonthKey();
+    const { rerender } = render(
+      <MonthSwitcher month={now} onChange={onChange} />
+    );
+
+    expect(screen.getByTestId("month-next-btn")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("month-prev-btn"));
+    expect(onChange).toHaveBeenCalledWith(shiftMonthKey(now, -1));
+
+    rerender(
+      <MonthSwitcher month={shiftMonthKey(now, -1)} onChange={onChange} />
+    );
+    expect(screen.getByTestId("month-next-btn")).not.toBeDisabled();
+    fireEvent.click(screen.getByTestId("month-next-btn"));
+    expect(onChange).toHaveBeenLastCalledWith(now);
+  });
+});
+
+describe("PulseShareModal", () => {
+  it("renders export SVG and toggles repository anonymization", () => {
+    render(
+      <PulseShareModal
+        open
+        onClose={vi.fn()}
+        snapshot={DEMO_SNAPSHOT}
+        lens="providers"
+      />
+    );
+
+    const modal = screen.getByTestId("share-modal");
+    const topRepo = DEMO_SNAPSHOT.projects[0]?.name ?? "";
+    expect(modal).toBeInTheDocument();
+    expect(modal.innerHTML).toContain("ALL TOOLS");
+    expect(modal.innerHTML).not.toContain(`Top repo: ${topRepo}`);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /anonymize repos/i }));
+    expect(modal.innerHTML).toContain(`Top repo: ${topRepo}`);
   });
 });

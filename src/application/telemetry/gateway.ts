@@ -3,10 +3,22 @@ import type {
   TelemetrySnapshot,
 } from "@/domain/telemetry/types";
 
+export interface SavePricingOverrideInput {
+  pattern: string;
+  inputPerM: number;
+  cachedPerM: number;
+  outputPerM: number;
+  referenceMonth?: string;
+  provider?: ProviderSlug | null;
+}
+
 export interface TelemetryGateway {
   fetchSnapshot(
     referenceMonth?: string,
     provider?: ProviderSlug | null
+  ): Promise<TelemetrySnapshot>;
+  savePricingOverride(
+    input: SavePricingOverrideInput
   ): Promise<TelemetrySnapshot>;
   subscribe(onUpdate: (snapshot: TelemetrySnapshot) => void): Promise<() => void>;
 }
@@ -292,6 +304,48 @@ export class TauriTelemetryGateway implements TelemetryGateway {
     return invoke<TelemetrySnapshot>("get_telemetry_snapshot", {
       referenceMonth: referenceMonth ?? null,
       provider: provider ?? null,
+    });
+  }
+
+  async savePricingOverride(
+    input: SavePricingOverrideInput
+  ): Promise<TelemetrySnapshot> {
+    if (!isTauriRuntime()) {
+      const key = input.pattern.trim().toLowerCase();
+      const updatedShares = DEMO_SNAPSHOT.modelShares.map((m) => {
+        if (!m.slug.toLowerCase().includes(key)) return m;
+        const cost =
+          (m.inputUncached / 1_000_000) * input.inputPerM +
+          (m.inputCached / 1_000_000) * input.cachedPerM +
+          (m.outputTotal / 1_000_000) * input.outputPerM;
+        return {
+          ...m,
+          inputPerM: input.inputPerM,
+          cachedPerM: input.cachedPerM,
+          outputPerM: input.outputPerM,
+          estimatedCostUsd: Math.round(cost * 100) / 100,
+          rateSource: "override" as const,
+        };
+      });
+      const totalCost = updatedShares.reduce(
+        (sum, m) => sum + m.estimatedCostUsd,
+        0
+      );
+      return {
+        ...DEMO_SNAPSHOT,
+        activeProvider: input.provider ?? null,
+        modelShares: updatedShares,
+        estimatedCostUsd: Math.round(totalCost * 100) / 100,
+      };
+    }
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<TelemetrySnapshot>("save_pricing_override", {
+      pattern: input.pattern,
+      inputPerM: input.inputPerM,
+      cachedPerM: input.cachedPerM,
+      outputPerM: input.outputPerM,
+      referenceMonth: input.referenceMonth ?? null,
+      provider: input.provider ?? null,
     });
   }
 

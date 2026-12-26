@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type {
   ProviderSlug,
@@ -15,6 +15,7 @@ export interface TelemetryState {
   snapshot: TelemetrySnapshot | null;
   loading: boolean;
   error: string | null;
+  setSnapshot: (next: TelemetrySnapshot) => void;
 }
 
 export function useTelemetry(
@@ -22,11 +23,19 @@ export function useTelemetry(
   referenceMonth?: string,
   provider: ProviderSlug | null = null
 ): TelemetryState {
-  const [state, setState] = useState<TelemetryState>({
+  const [state, setState] = useState<{
+    snapshot: TelemetrySnapshot | null;
+    loading: boolean;
+    error: string | null;
+  }>({
     snapshot: null,
     loading: true,
     error: null,
   });
+
+  const setSnapshot = useCallback((next: TelemetrySnapshot) => {
+    setState({ snapshot: next, loading: false, error: null });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -67,5 +76,5 @@ export function useTelemetry(
     };
   }, [gateway, referenceMonth, provider]);
 
-  return state;
+  return { ...state, setSnapshot };
 }

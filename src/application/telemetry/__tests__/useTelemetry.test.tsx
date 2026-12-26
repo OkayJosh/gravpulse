@@ -15,6 +15,7 @@ describe("useTelemetry", () => {
 
     const mockGateway: TelemetryGateway = {
       fetchSnapshot: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
+      savePricingOverride: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
       subscribe: vi.fn().mockImplementation(async (cb) => {
         listener = cb;
         return unlisten;
@@ -49,6 +50,7 @@ describe("useTelemetry", () => {
       fetchSnapshot: vi
         .fn()
         .mockRejectedValue(new Error("conversations directory not found")),
+      savePricingOverride: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
       subscribe: vi.fn().mockResolvedValue(() => {}),
     };
 
