@@ -39,7 +39,6 @@ export default function HomePage() {
 
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-[#05070C]">
-      <div className="ambient-glow" aria-hidden="true" />
       <WindowChrome />
 
       {/* Quiet top-left wordmark matching Phase 2 layout */}
@@ -65,7 +64,8 @@ export default function HomePage() {
       )}
 
       <main className="relative z-10 flex h-full w-full flex-col lg:flex-row">
-        <div className="flex flex-1 flex-col items-center justify-center px-6 py-8">
+        <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-8">
+          <div className="ambient-glow" aria-hidden="true" />
           {loading && (
             <div
               role="status"

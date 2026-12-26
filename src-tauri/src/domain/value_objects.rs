@@ -224,15 +224,46 @@ impl ModelId {
     }
 }
 
+/// Decodes `%XX` percent-encoding (e.g. `MBA%20project` -> `MBA project`).
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 /// Normalizes a filesystem path or `file://` workspace URI into a concise repository label
 /// (e.g. `/home/josh/scarlet-worktrees/fix/apps/desktop` -> `scarlet`,
 /// `/home/josh/dependly-monorepo/dependlyapi` -> `dependly-monorepo`).
 pub fn normalize_project_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    let stripped = trimmed
-        .strip_prefix("file://")
-        .unwrap_or(trimmed)
-        .trim_end_matches('/');
+    let decoded = percent_decode(
+        trimmed
+            .strip_prefix("file://")
+            .unwrap_or(trimmed)
+            .trim_end_matches('/'),
+    );
+    let stripped = decoded.trim_end_matches('/');
     if stripped.is_empty() {
         return None;
     }
@@ -677,6 +708,10 @@ mod tests {
             normalize_project_name("/home/okayjosh/Documents/antigravity/zealous-goodall")
                 .as_deref(),
             Some("zealous-goodall")
+        );
+        assert_eq!(
+            normalize_project_name("file:///home/okayjosh/MBA%20project").as_deref(),
+            Some("MBA project")
         );
         assert_eq!(normalize_project_name(""), None);
     }

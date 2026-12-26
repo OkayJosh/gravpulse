@@ -160,6 +160,8 @@ export interface ModelArcSegment {
 
 /**
  * Splits the inner ring circumference into cleanly spaced glowing arcs per model family.
+ * When more than 6 models are present, tiny tail slices (< 1.5%) are grouped into a single
+ * clean "Other" arc so the ring never degenerates into cramped sliver ticks.
  */
 export function computeModelSegments(
   radius: number,
@@ -171,15 +173,46 @@ export function computeModelSegments(
   if (nonEmpty.length === 0) return [];
 
   const totalTokens = nonEmpty.reduce((acc, m) => acc + m.totalTokens, 0);
-  const totalGap = nonEmpty.length > 1 ? gapPx * nonEmpty.length : 0;
+
+  let grouped: ModelShare[] = nonEmpty;
+  if (nonEmpty.length > 6) {
+    const primary: ModelShare[] = [];
+    const tail: ModelShare[] = [];
+    for (const m of nonEmpty) {
+      const share = (m.totalTokens / totalTokens) * 100;
+      if (share >= 1.5 || primary.length < 4) {
+        primary.push(m);
+      } else {
+        tail.push(m);
+      }
+    }
+    if (tail.length > 1) {
+      const tailTokens = tail.reduce((a, m) => a + m.totalTokens, 0);
+      const tailCalls = tail.reduce((a, m) => a + m.calls, 0);
+      const tailCost = tail.reduce((a, m) => a + m.estimatedCostUsd, 0);
+      primary.push({
+        ...tail[0],
+        slug: "other",
+        displayName: `Other (${tail.length})`,
+        calls: tailCalls,
+        callSharePercent: tail.reduce((a, m) => a + m.callSharePercent, 0),
+        totalTokens: tailTokens,
+        tokenSharePercent: Number(((tailTokens / totalTokens) * 100).toFixed(1)),
+        estimatedCostUsd: tailCost,
+      });
+      grouped = primary;
+    }
+  }
+
+  const totalGap = grouped.length > 1 ? gapPx * grouped.length : 0;
   const usable = Math.max(0, c - totalGap);
 
   let cursor = 0;
-  return nonEmpty.map((model) => {
+  return grouped.map((model) => {
     const rawLen = (model.totalTokens / totalTokens) * usable;
-    const segmentLen = Math.max(4, rawLen);
+    const segmentLen = Math.max(6, rawLen);
     const dashOffset = -cursor;
-    cursor += segmentLen + (nonEmpty.length > 1 ? gapPx : 0);
+    cursor += segmentLen + (grouped.length > 1 ? gapPx : 0);
 
     return {
       slug: model.slug,

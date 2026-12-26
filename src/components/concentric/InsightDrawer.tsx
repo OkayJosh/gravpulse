@@ -114,8 +114,8 @@ export function InsightDrawer({ snapshot, onClose }: InsightDrawerProps) {
                             <span className="text-slate-200">
                               {formatCompactTokens(proj.totalTokens)}
                             </span>
-                            <span className="w-12 text-right text-slate-500">
-                              {formatUsd(proj.estimatedCostUsd).replace(".00", "")}
+                            <span className="w-16 text-right text-slate-500">
+                              {formatUsd(proj.estimatedCostUsd)}
                             </span>
                           </div>
                         </div>
@@ -223,8 +223,8 @@ function EfficiencySection({
   );
   const lowLabel =
     lowProviders.length === 1
-      ? lowProviders[0][0].toUpperCase() + lowProviders[0].slice(1)
-      : "mixed";
+      ? `${lowProviders[0][0].toUpperCase() + lowProviders[0].slice(1)} `
+      : "";
 
   return (
     <section className="space-y-5">
@@ -286,7 +286,7 @@ function EfficiencySection({
             className="mono flex items-center gap-2 text-[11px] text-amber-300/90"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.7)]" />
-            {lowCount} {lowLabel} {lowCount === 1 ? "session" : "sessions"} &lt; 40% cache hit
+            {lowCount} {lowLabel}{lowCount === 1 ? "session" : "sessions"} &lt; 40% cache hit
           </p>
 
           {!compact && efficiency.lowCacheSessions.length > 0 && (

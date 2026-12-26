@@ -100,6 +100,11 @@ export function ConcentricPulseCanvas({
       ? snapshot.modelShares.find((m) => m.slug === focus.slug) ?? null
       : null;
 
+  const focusedOtherSegment =
+    focus.kind === "model" && focus.slug === "other" && !focusedModel
+      ? innerSegments.find((s) => s.slug === "other") ?? null
+      : null;
+
   const focusedProvider =
     focus.kind === "provider"
       ? snapshot.providers.find((p) => p.slug === focus.slug) ?? null
@@ -473,6 +478,23 @@ export function ConcentricPulseCanvas({
               <div className="mono mt-1 text-[10px] text-emerald-400/90">
                 {formatUsd(focusedModel.estimatedCostUsd)}{" "}
                 {focusedModel.rateSource === "estimated" ? "est" : "std"}
+              </div>
+            </div>
+          )}
+
+          {focus.kind === "model" && !focusedModel && focusedOtherSegment && (
+            <div data-testid="hover-detail-model" className="px-3">
+              <span className="mono text-[10px] uppercase tracking-[0.14em] text-slate-300">
+                {focusedOtherSegment.displayName}
+              </span>
+              <div className="mono mt-1 text-2xl font-light text-white">
+                {focusedOtherSegment.tokenSharePercent.toFixed(1)}%
+              </div>
+              <div className="mono mt-0.5 text-[10px] text-slate-400">
+                {formatCalls(focusedOtherSegment.calls)} calls
+              </div>
+              <div className="mono mt-1 text-[10px] text-emerald-400/90">
+                {formatUsd(focusedOtherSegment.estimatedCostUsd)} std
               </div>
             </div>
           )}
