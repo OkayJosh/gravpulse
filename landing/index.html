@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>GravPulse — Your AI token pulse, quietly live.</title>
+    <meta
+      name="description"
+      content="A borderless, 100% local Tauri v2 desktop instrument that visualizes Antigravity, Claude Code, Grok Build, and Codex CLI token telemetry as softly pulsing concentric rings."
+    />
+    <meta property="og:title" content="GravPulse — Your AI token pulse, quietly live." />
+    <meta
+      property="og:description"
+      content="Read-only local token telemetry for Antigravity, Claude Code, Grok Build, and Codex CLI. Zero network calls. MIT licensed."
+    />
+    <meta property="og:image" content="/assets/og-card.jpg" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/assets/og-card.jpg" />
+
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&family=Geist:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="live-announcer" class="sr-only" aria-live="polite"></div>
+
+    <!-- Subtle optical background grid + glow -->
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-glow" aria-hidden="true"></div>
+
+    <!-- Minimal floating navigation -->
+    <header class="nav-shell">
+      <nav class="nav" aria-label="Primary">
+        <a href="#top" class="brand">
+          <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <circle cx="14" cy="14" r="11" stroke="#22d3ee" stroke-width="2" stroke-opacity="0.85" />
+            <circle cx="14" cy="14" r="7" stroke="#c084fc" stroke-width="1.6" stroke-opacity="0.7" />
+            <circle cx="14" cy="14" r="3" fill="#22d3ee" />
+          </svg>
+          <span>GravPulse</span>
+        </a>
+
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#providers">Providers</a>
+          <a href="#install">Install</a>
+          <a
+            href="https://github.com/OkayJosh/gravpulse"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </div>
+
+        <div class="nav-actions">
+          <a
+            href="https://github.com/OkayJosh/gravpulse/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="pill-version mono"
+            id="nav-version-pill"
+          >
+            v0.2.0
+          </a>
+          <button type="button" class="pill-outline" data-open-download>
+            Download
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <!-- HERO SECTION -->
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="status-pill mono">
+            <span class="dot-live" aria-hidden="true"></span>
+            100% LOCAL · ZERO NETWORK
+          </div>
+
+          <h1 class="hero-title">
+            Your AI token pulse,<br />
+            quietly live.
+          </h1>
+
+          <p class="hero-sub">
+            A borderless desktop instrument that reads local Antigravity, Claude, Grok, and Codex logs — never leaving your machine.
+          </p>
+
+          <div class="hero-cta-row">
+            <a
+              href="https://github.com/OkayJosh/gravpulse/releases/latest"
+              id="primary-download-btn"
+              class="btn-primary"
+            >
+              Download for Fedora (.rpm)
+            </a>
+            <button type="button" class="btn-ghost" data-open-download>
+              All platforms
+            </button>
+          </div>
+
+          <p class="hero-meta mono" id="hero-meta">
+            MIT License · macOS · Linux · Windows · 4.5 MB
+          </p>
+        </div>
+
+        <!-- LIVE INTERACTIVE APP WINDOW PREVIEW -->
+        <div class="hero-preview" aria-label="Interactive GravPulse desktop app preview">
+          <div class="app-window">
+            <div class="app-chrome">
+              <div class="chrome-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="chrome-title">
+                <strong>GravPulse — Local Telemetry</strong>
+                <span class="mono chrome-sub"><i class="dot-mini"></i>Connected</span>
+              </div>
+            </div>
+
+            <div class="app-body">
+              <div class="app-canvas">
+                <div class="canvas-glow" aria-hidden="true"></div>
+                <div class="ring-stage" id="hero-ring-stage">
+                  <svg
+                    class="ring-svg"
+                    viewBox="0 0 320 320"
+                    fill="none"
+                    role="img"
+                    aria-label="Pulsing concentric rings preview"
+                  >
+                    <defs>
+                      <linearGradient id="gpCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#22d3ee" />
+                        <stop offset="100%" stop-color="#06b6d4" />
+                      </linearGradient>
+                      <linearGradient id="gpViolet" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#c084fc" />
+                        <stop offset="100%" stop-color="#8b5cf6" />
+                      </linearGradient>
+                    </defs>
+
+                    <!-- Tracks -->
+                    <circle cx="160" cy="160" r="126" stroke="#0e1626" stroke-width="10" opacity="0.7" />
+                    <circle cx="160" cy="160" r="100" stroke="#161226" stroke-width="9" opacity="0.7" />
+                    <circle cx="160" cy="160" r="76" stroke="#0f172a" stroke-width="8" opacity="0.65" />
+
+                    <!-- Ghost arcs -->
+                    <circle
+                      cx="160" cy="160" r="126"
+                      stroke="#155e75" stroke-width="10" stroke-linecap="round"
+                      stroke-dasharray="220 792" transform="rotate(-90 160 160)" opacity="0.45"
+                    />
+                    <circle
+                      cx="160" cy="160" r="100"
+                      stroke="#581c87" stroke-width="9" stroke-linecap="round"
+                      stroke-dasharray="185 628" transform="rotate(-90 160 160)" opacity="0.45"
+                    />
+
+                    <!-- Active Outer Input Ring -->
+                    <circle
+                      class="wave-outer ring-interactive"
+                      data-hover-ring="input"
+                      cx="160" cy="160" r="126"
+                      stroke="url(#gpCyan)" stroke-width="10" stroke-linecap="round"
+                      stroke-dasharray="670 792" transform="rotate(-90 160 160)"
+                    />
+
+                    <!-- Active Middle Output Ring -->
+                    <circle
+                      class="wave-middle ring-interactive"
+                      data-hover-ring="output"
+                      cx="160" cy="160" r="100"
+                      stroke="url(#gpViolet)" stroke-width="9" stroke-linecap="round"
+                      stroke-dasharray="505 628" transform="rotate(-90 160 160)"
+                    />
+
+                    <!-- Inner Ring (Models / Providers toggled by JS) -->
+                    <g id="hero-inner-segments"></g>
+
+                    <!-- Cardinal ticks -->
+                    <line x1="160" y1="14" x2="160" y2="21" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+                    <line x1="160" y1="299" x2="160" y2="306" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+                    <line x1="14" y1="160" x2="21" y2="160" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+                    <line x1="299" y1="160" x2="306" y2="160" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+                  </svg>
+
+                  <div class="core-sphere wave-core" id="hero-core">
+                    <span class="mono core-label" id="hero-core-label">ALL TOOLS</span>
+                    <span class="mono core-value" id="hero-core-value">6.75B</span>
+                    <span class="mono core-sub" id="hero-core-sub">58,981 calls</span>
+                  </div>
+                </div>
+
+                <div class="lens-toggle" role="group" aria-label="Inner ring lens">
+                  <button type="button" class="lens-btn" data-lens="models">Models</button>
+                  <button type="button" class="lens-btn is-active" data-lens="providers">Providers</button>
+                </div>
+              </div>
+
+              <!-- Translucent InsightDrawer preview -->
+              <aside class="mini-drawer" aria-label="Repository insights preview">
+                <div class="mini-drawer-tabs">
+                  <button type="button" class="drawer-tab is-active" data-drawer-tab="projects">Projects</button>
+                  <button type="button" class="drawer-tab" data-drawer-tab="efficiency">Efficiency</button>
+                </div>
+
+                <div class="drawer-panel" id="panel-projects">
+                  <p class="mono section-kicker">BY REPOSITORY</p>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>expedier</span><span class="mono">1.95B</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-cyan" style="width: 100%"></span></div>
+                  </div>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>dependly-monorepo</span><span class="mono">877M</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-teal" style="width: 45%"></span></div>
+                  </div>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>toronto</span><span class="mono">420M</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-orange" style="width: 24%"></span></div>
+                  </div>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>gravpulse</span><span class="mono">188M</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-cyan" style="width: 12%"></span></div>
+                  </div>
+                </div>
+
+                <div class="drawer-panel" id="panel-efficiency" hidden>
+                  <p class="mono section-kicker">EFFICIENCY LENS</p>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>Cache Hit Rate</span><span class="mono text-emerald">94.2%</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-cyan" style="width: 94.2%"></span></div>
+                  </div>
+                  <div class="repo-row">
+                    <div class="repo-meta"><span>Reasoning / Output</span><span class="mono text-violet">13.7%</span></div>
+                    <div class="bar-track"><span class="bar-fill bar-violet" style="width: 13.7%"></span></div>
+                  </div>
+                  <p class="mono warn-note"><span class="dot-amber"></span>7 sessions &lt; 40% cache hit</p>
+                </div>
+
+                <div class="drawer-footer">
+                  <span>Cache Hit Rate</span>
+                  <span class="mono text-emerald">94.2%</span>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4-PROVIDER LOCAL LOG STRIP -->
+      <section class="providers-strip" id="providers">
+        <p class="mono strip-kicker">READS DIRECTLY FROM LOCAL LOGS</p>
+        <div class="providers-grid">
+          <div class="provider-item">
+            <span class="provider-name"><i class="dot dot-cyan"></i>Antigravity</span>
+            <code class="mono provider-path">~/.gemini/antigravity/conversations/*.db</code>
+          </div>
+          <div class="provider-item">
+            <span class="provider-name"><i class="dot dot-orange"></i>Claude Code</span>
+            <code class="mono provider-path">~/.claude/projects/**/*.jsonl</code>
+          </div>
+          <div class="provider-item">
+            <span class="provider-name"><i class="dot dot-yellow"></i>Grok Build</span>
+            <code class="mono provider-path">~/.grok/logs/unified.jsonl</code>
+          </div>
+          <div class="provider-item">
+            <span class="provider-name"><i class="dot dot-teal"></i>Codex CLI</span>
+            <code class="mono provider-path">~/.codex/sessions/**/*.jsonl</code>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2x2 FEATURE BENTO GRID -->
+      <section class="features-section" id="features">
+        <div class="bento-grid">
+          <article class="bento-card">
+            <h2>Per-Repository Breakdown</h2>
+            <p class="card-sub">Automatically extracts workspace paths from every tool so you see which repo eats your tokens.</p>
+            <div class="bento-visual">
+              <div class="repo-row">
+                <div class="repo-meta"><span>expedier</span><span class="mono">1.95B</span></div>
+                <div class="bar-track"><span class="bar-fill bar-cyan" style="width: 100%"></span></div>
+              </div>
+              <div class="repo-row">
+                <div class="repo-meta"><span>toronto</span><span class="mono">420M</span></div>
+                <div class="bar-track"><span class="bar-fill bar-violet" style="width: 34%"></span></div>
+              </div>
+              <div class="repo-row">
+                <div class="repo-meta"><span>gravpulse</span><span class="mono">188M</span></div>
+                <div class="bar-track"><span class="bar-fill bar-emerald" style="width: 18%"></span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <h2>Cache &amp; Reasoning Lens</h2>
+            <p class="card-sub">Track cache hit rate, reasoning-to-output ratios, and low-cache sessions in real time.</p>
+            <div class="bento-visual">
+              <div class="repo-row">
+                <div class="repo-meta"><span>Cache Hit</span><span class="mono text-emerald">94.2%</span></div>
+                <div class="bar-track"><span class="bar-fill bar-emerald" style="width: 94.2%"></span></div>
+              </div>
+              <div class="repo-row">
+                <div class="repo-meta"><span>Reasoning / Output</span><span class="mono text-violet">13.7%</span></div>
+                <div class="bar-track"><span class="bar-fill bar-violet" style="width: 13.7%"></span></div>
+              </div>
+              <div class="mono savings-line">
+                <span>Deduplicated &amp; cached</span>
+                <span class="text-white">Zero double-counting</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <h2>Future-Proof Model Tracking</h2>
+            <p class="card-sub">Brand-new models appear automatically with normalized labels, distinct colors, and optional local pricing overrides.</p>
+            <div class="bento-visual model-pill-card">
+              <div>
+                <div class="model-title">GPT-6 Codex <span class="badge-est mono">est</span></div>
+                <div class="mono model-sub">Auto-normalized · distinct arc color</div>
+              </div>
+              <code class="mono badge-ovr">pricing.json · hot-reload</code>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <h2>Zero Network. Always Local.</h2>
+            <p class="card-sub">Async Rust background scanner with incremental <code>(mtime, size)</code> caching keeps the UI smooth even over 5 GB+ of logs.</p>
+            <div class="bento-visual lock-visual">
+              <div class="lock-ring" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.6">
+                  <rect x="5" y="11" width="14" height="9" rx="2" />
+                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                </svg>
+              </div>
+              <span class="mono lock-caption">Read-only SQLite &amp; JSONL · No telemetry · No cloud</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- INSTALL SECTION -->
+      <section class="install-section" id="install">
+        <h2 class="install-title">Install in seconds</h2>
+        <p class="install-sub">Native desktop installers built automatically via GitHub Actions.</p>
+
+        <div class="install-grid">
+          <a
+            href="https://github.com/OkayJosh/gravpulse/releases/latest"
+            class="os-card"
+            data-os="fedora"
+          >
+            <span class="os-title">Fedora / RHEL</span>
+            <span class="mono os-ext">.rpm · x86_64</span>
+            <span class="os-badge mono">Download</span>
+          </a>
+          <a
+            href="https://github.com/OkayJosh/gravpulse/releases/latest"
+            class="os-card"
+            data-os="ubuntu"
+          >
+            <span class="os-title">Ubuntu / Any Linux</span>
+            <span class="mono os-ext">.deb / .AppImage</span>
+            <span class="os-badge mono">Download</span>
+          </a>
+          <a
+            href="https://github.com/OkayJosh/gravpulse/releases/latest"
+            class="os-card"
+            data-os="macos"
+          >
+            <span class="os-title">macOS</span>
+            <span class="mono os-ext">.dmg · ARM64 / Intel</span>
+            <span class="os-badge mono">Download</span>
+          </a>
+          <a
+            href="https://github.com/OkayJosh/gravpulse/releases/latest"
+            class="os-card"
+            data-os="windows"
+          >
+            <span class="os-title">Windows</span>
+            <span class="mono os-ext">.msi / -setup.exe</span>
+            <span class="os-badge mono">Download</span>
+          </a>
+        </div>
+
+        <button type="button" class="copy-cmd mono" id="copy-dnf-btn" title="Copy command">
+          <span id="dnf-cmd-text">sudo dnf install ./GravPulse-0.2.0-linux-x86_64.rpm</span>
+          <span class="copy-hint" id="copy-hint">Copy</span>
+        </button>
+      </section>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="footer">
+      <div class="footer-brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <circle cx="14" cy="14" r="11" stroke="#22d3ee" stroke-width="2" stroke-opacity="0.85" />
+          <circle cx="14" cy="14" r="7" stroke="#c084fc" stroke-width="1.6" stroke-opacity="0.7" />
+          <circle cx="14" cy="14" r="3" fill="#22d3ee" />
+        </svg>
+        <span>GravPulse · MIT License</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/OkayJosh/gravpulse" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/OkayJosh/gravpulse/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">DESIGN.md</a>
+      </div>
+      <span class="pill-version mono" id="footer-version-pill">v0.2.0</span>
+    </footer>
+
+    <!-- Download Dialog -->
+    <dialog id="download-dialog" closedby="any" aria-labelledby="download-dialog-title">
+      <div class="dialog-header">
+        <div>
+          <h2 id="download-dialog-title">Download GravPulse</h2>
+          <p id="release-version-note" class="dialog-note">
+            Version <strong>v0.2.0</strong> · 100% local &amp; read-only desktop binary.
+          </p>
+        </div>
+        <button type="button" id="close-download-dialog" class="dialog-close" aria-label="Close download dialog">×</button>
+      </div>
+      <div class="dialog-grid">
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" class="dialog-os" data-modal-os="fedora">
+          <strong>Fedora / RHEL</strong><span class="mono">.rpm</span>
+        </a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" class="dialog-os" data-modal-os="ubuntu">
+          <strong>Ubuntu / Debian</strong><span class="mono">.deb</span>
+        </a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" class="dialog-os" data-modal-os="appimage">
+          <strong>Any Linux</strong><span class="mono">.AppImage</span>
+        </a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" class="dialog-os" data-modal-os="macos">
+          <strong>macOS</strong><span class="mono">.dmg (ARM64)</span>
+        </a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" class="dialog-os" data-modal-os="windows">
+          <strong>Windows</strong><span class="mono">-setup.exe</span>
+        </a>
+        <a href="https://github.com/OkayJosh/gravpulse/releases/latest" target="_blank" rel="noopener noreferrer" class="dialog-os">
+          <strong>All releases</strong><span class="mono">GitHub →</span>
+        </a>
+      </div>
+    </dialog>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

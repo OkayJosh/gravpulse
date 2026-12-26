@@ -1,0 +1,12 @@
+name = "gravpulse-landing"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "."
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+
+[[routes]]
+pattern = "gravpulse.etentlabs.com"
+custom_domain = true
