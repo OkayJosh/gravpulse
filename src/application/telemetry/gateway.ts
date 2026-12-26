@@ -195,7 +195,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       providers: ["antigravity", "codex"],
     },
     {
-      name: "expedier/toronto",
+      name: "payments-api",
       calls: 9_120,
       inputTotal: 1_114_000_000,
       outputTotal: 6_100_000,
@@ -206,7 +206,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       providers: ["claude", "antigravity"],
     },
     {
-      name: "scarlet",
+      name: "web-platform",
       calls: 7_450,
       inputTotal: 886_000_000,
       outputTotal: 4_000_000,
@@ -217,7 +217,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       providers: ["codex", "claude"],
     },
     {
-      name: "sprout-studio",
+      name: "mobile-app",
       calls: 3_190,
       inputTotal: 410_000_000,
       outputTotal: 2_000_000,
@@ -240,7 +240,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       {
         provider: "codex",
         sessionId: "sess-a91f",
-        project: "scarlet",
+        project: "web-platform",
         calls: 9,
         totalTokens: 142_000,
         cacheHitPercent: 22.4,
@@ -248,7 +248,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       {
         provider: "codex",
         sessionId: "sess-4b2c",
-        project: "toronto",
+        project: "payments-api",
         calls: 6,
         totalTokens: 88_000,
         cacheHitPercent: 31.0,
@@ -256,7 +256,7 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       {
         provider: "grok",
         sessionId: "sid-71d2",
-        project: "sprout-studio",
+        project: "mobile-app",
         calls: 5,
         totalTokens: 61_000,
         cacheHitPercent: 36.8,
