@@ -1,0 +1,31 @@
+name: Request a tool adapter
+description: Ask for support for another local AI coding tool (Cursor, OpenCode, Windsurf, etc.).
+title: "[adapter]: "
+labels: ["enhancement", "adapter"]
+body:
+  - type: input
+    id: tool-name
+    attributes:
+      label: Tool name
+      placeholder: Example - OpenCode, Cursor, Windsurf, Pi, Kiro
+    validations:
+      required: true
+  - type: input
+    id: log-path
+    attributes:
+      label: Where does it store local logs?
+      description: Folder path and file type on your OS (redact your username).
+      placeholder: Example - ~/.config/tool/sessions/*.jsonl or SQLite DB
+    validations:
+      required: true
+  - type: textarea
+    id: sample-schema
+    attributes:
+      label: Sample usage record (optional, redacted)
+      description: Paste one example line or JSON object showing token fields (input, cached, output, model, timestamp, cwd). Remove all prompts and secrets.
+      render: json
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything tricky about the format?
+      placeholder: Example - streaming chunks repeat the same message id, or cached tokens are included in input_tokens.

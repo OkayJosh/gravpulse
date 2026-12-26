@@ -1,0 +1,51 @@
+name: Bug or wrong cost
+description: Report a crash, double-counted session, weird repo name, or off pricing rate.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what looks wrong and what you expected to see.
+      placeholder: Example - Codex session count looks doubled after resuming a rollout.
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which tool was involved?
+      multiple: true
+      options:
+        - Antigravity
+        - Claude Code
+        - Grok Build
+        - Codex CLI
+        - App UI / Installer
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux (Fedora / RHEL .rpm)
+        - Linux (Ubuntu / Debian .deb)
+        - Linux (AppImage)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: GravPulse version
+      placeholder: "v0.2.1"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Extra context (optional)
+      description: Model name, expected rate per 1M tokens, or steps to reproduce. Please remove any private repo names or secrets before posting.

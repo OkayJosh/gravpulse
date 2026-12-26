@@ -1,0 +1,29 @@
+name: Feedback or idea
+description: Share what view would help you track token spend better, or what feels noisy.
+title: "[feedback]: "
+labels: ["feedback"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make GravPulse more useful for your workflow?
+      placeholder: Tell us what decision you want to make faster or what feels confusing right now.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Main rings / hover readout
+        - Projects drawer
+        - Efficiency / cache lens
+        - Pricing / custom overrides
+        - Install / performance
+        - Landing page / docs
+        - Other
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Tools you use day-to-day (optional)
+      placeholder: Example - Codex CLI + Claude Code on Fedora
