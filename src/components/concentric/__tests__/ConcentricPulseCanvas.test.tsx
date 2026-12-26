@@ -193,8 +193,10 @@ describe("PulseShareModal", () => {
     );
 
     const modal = screen.getByTestId("share-modal");
+    const preview = screen.getByTestId("share-modal-preview");
     const topRepo = DEMO_SNAPSHOT.projects[0]?.name ?? "";
     expect(modal).toBeInTheDocument();
+    expect(preview).toHaveClass("[&>svg]:w-full", "[&>svg]:h-auto");
     expect(modal.innerHTML).toContain("ALL TOOLS");
     expect(modal.innerHTML).not.toContain(`Top repo: ${topRepo}`);
 

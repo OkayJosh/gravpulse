@@ -263,7 +263,7 @@ export function PulseShareModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="m-auto w-[min(460px,calc(100vw-32px))] rounded-2xl border border-white/[0.1] bg-[#070b14]/95 p-5 text-slate-200 shadow-[0_32px_96px_rgba(0,0,0,0.85)] backdrop:bg-[#020408]/75 backdrop:backdrop-blur-sm"
+      className="m-auto w-[min(500px,calc(100vw-32px))] rounded-2xl border border-white/[0.1] bg-[#070b14]/95 p-5 text-slate-200 shadow-[0_32px_96px_rgba(0,0,0,0.85)] backdrop:bg-[#020408]/75 backdrop:backdrop-blur-sm"
     >
       <div className="mb-3 flex items-center justify-between">
         <span className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
@@ -280,7 +280,8 @@ export function PulseShareModal({
       </div>
 
       <div
-        className="overflow-hidden rounded-xl border border-white/[0.06]"
+        data-testid="share-modal-preview"
+        className="w-full overflow-hidden rounded-3xl [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
         dangerouslySetInnerHTML={{ __html: svgMarkup }}
       />
 
