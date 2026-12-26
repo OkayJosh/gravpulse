@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DEMO_SNAPSHOT } from "@/application/telemetry/gateway";
 import { ConcentricPulseCanvas } from "../ConcentricPulseCanvas";
@@ -57,5 +57,28 @@ describe("ConcentricPulseCanvas", () => {
 
     fireEvent.mouseLeave(stage);
     expect(stage).not.toHaveClass("wave-paused");
+  });
+
+  it("renders provider filter pills and notifies selection changes", () => {
+    const onSelectProvider = vi.fn();
+    render(
+      <ConcentricPulseCanvas
+        snapshot={DEMO_SNAPSHOT}
+        selectedProvider={null}
+        onSelectProvider={onSelectProvider}
+      />
+    );
+
+    expect(screen.getByTestId("provider-filter")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-pill-antigravity")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-pill-claude")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-pill-grok")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-pill-codex")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("provider-pill-codex"));
+    expect(onSelectProvider).toHaveBeenCalledWith("codex");
+
+    fireEvent.click(screen.getByTestId("provider-pill-all"));
+    expect(onSelectProvider).toHaveBeenCalledWith(null);
   });
 });

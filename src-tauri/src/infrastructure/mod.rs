@@ -1,3 +1,9 @@
+pub mod claude_repository;
+pub mod codex_repository;
+pub mod composite_repository;
 pub mod fs_watcher;
+pub mod grok_repository;
+pub mod log_utils;
+pub mod pricing_config;
 pub mod protobuf_decoder;
 pub mod sqlite_repository;

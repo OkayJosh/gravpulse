@@ -1,10 +1,11 @@
 use crate::domain::value_objects::{
-    ModelFamily, ModelId, MonthKey, RequestId, SharePercent, TokenCount, UsdAmount,
+    ModelGroup, ModelId, MonthKey, Provider, RequestId, SharePercent, TokenCount, UsdAmount,
 };
 
-/// A single deduplicable LLM API call recorded in a local conversation database.
+/// A single deduplicable LLM API call recorded in a local conversation database or log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiCallRecord {
+    pub provider: Provider,
     pub request_id: Option<RequestId>,
     pub model_id: ModelId,
     pub month: MonthKey,
@@ -36,10 +37,10 @@ pub struct MonthlyComparison {
     pub delta_percent: Option<f64>,
 }
 
-/// Breakdown of a model family relative to total tokens and total API calls.
+/// Breakdown of a known model family or dynamically discovered model relative to total tokens & calls.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelShare {
-    pub family: ModelFamily,
+    pub group: ModelGroup,
     pub calls: u64,
     pub call_share: SharePercent,
     pub input_uncached: TokenCount,
@@ -52,9 +53,23 @@ pub struct ModelShare {
     pub post_intro_cost: UsdAmount,
 }
 
+/// Per-provider summary computed across all deduplicated local logs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderSummary {
+    pub provider: Provider,
+    pub calls: u64,
+    pub call_share: SharePercent,
+    pub input_total: TokenCount,
+    pub output_total: TokenCount,
+    pub total_tokens: TokenCount,
+    pub token_share: SharePercent,
+    pub estimated_cost: UsdAmount,
+}
+
 /// Root aggregate representing the complete telemetry snapshot rendered by the UI.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TelemetrySnapshot {
+    pub active_provider: Option<Provider>,
     pub current_month: MonthKey,
     pub previous_month: MonthKey,
     pub total_calls: u64,
@@ -68,4 +83,5 @@ pub struct TelemetrySnapshot {
     pub input_comparison: MonthlyComparison,
     pub output_comparison: MonthlyComparison,
     pub model_shares: Vec<ModelShare>,
+    pub provider_summaries: Vec<ProviderSummary>,
 }

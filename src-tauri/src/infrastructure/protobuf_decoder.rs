@@ -1,5 +1,5 @@
 use crate::domain::entities::ApiCallRecord;
-use crate::domain::value_objects::{ModelId, MonthKey, RequestId, TokenCount};
+use crate::domain::value_objects::{ModelId, MonthKey, Provider, RequestId, TokenCount};
 
 #[derive(Debug, PartialEq, Eq)]
 enum WireValue<'a> {
@@ -129,6 +129,7 @@ pub fn decode_gen_metadata(blob: &[u8], month: MonthKey) -> Option<ApiCallRecord
 
         if in_uncached.is_some() || in_cached.is_some() || out_total.is_some() {
             return Some(ApiCallRecord {
+                provider: Provider::Antigravity,
                 request_id: req_id,
                 model_id: ModelId::new(model_str.unwrap_or_else(|| "unknown".to_string())),
                 month,

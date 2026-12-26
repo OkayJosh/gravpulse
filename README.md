@@ -1,12 +1,18 @@
 # GravPulse
 
-A minimalist, borderless **Tauri v2** desktop application built with **Rust** and **Next.js** that visualizes your local Antigravity AI token telemetry as softly pulsing concentric rings.
+A minimalist, borderless **Tauri v2** desktop application built with **Rust** and **Next.js** that visualizes your local AI token telemetry (**Antigravity**, **Claude Code**, **Grok Build**, and **Codex CLI**) as softly pulsing concentric rings.
 
 - **Outer Ring (Cyan):** Input tokens — This Month vs. Last Month ghost arc
-- **Middle Ring (Violet):** Output tokens (including thinking tokens) — This Month vs. Last Month ghost arc
+- **Middle Ring (Violet):** Output tokens (including thinking/reasoning tokens) — This Month vs. Last Month ghost arc
 - **Inner Ring (Multi-tone):** Token share by model vs. total API calls
 - **Pulsing Core:** Total token volume & unique API call count at rest; whisper-quiet detail readout on hover (exact token counts, cache hit %, call share, and standard API cost)
-- **100% Local & Read-Only:** Reads `~/.gemini/antigravity/conversations/*.db` in SQLite read-only mode, deduplicates forked conversations by server request ID, and refreshes live via filesystem watcher. Zero network calls.
+- **Provider Filter:** Switch seamlessly between **All**, **Antigravity**, **Claude**, **Grok**, and **Codex**
+- **Automatic New Model Tracking:** Unrecognized / newly released model IDs are automatically normalized, given a human-readable label and deterministic ring color, and priced via smart tier fallbacks or optional local overrides
+- **100% Local & Read-Only:** Zero network calls. Live-refreshes via recursive filesystem watcher across all installed providers:
+  - **Antigravity:** `~/.gemini/antigravity/conversations/*.db` (SQLite read-only, deduplicated by server request ID)
+  - **Claude Code:** `~/.claude/projects/**/*.jsonl` (deduplicated streaming `message.id` rows, skips `<synthetic>`)
+  - **Grok Build:** `~/.grok/logs/unified.jsonl` + `~/.grok/sessions/**/summary.json` / `events.jsonl`
+  - **Codex CLI:** `~/.codex/sessions/**/*.jsonl` (incremental `total_token_usage` deltas, skips repeated snapshots)
 
 ---
 
@@ -85,13 +91,28 @@ npm run tauri:dev
 npm run dev
 ```
 
-### Custom Conversations Directory
+### Custom Directories & Pricing Overrides
 
-By default, the Rust backend reads `~/.gemini/antigravity/conversations`. You can override this with an environment variable:
+All provider directories are optional — any missing folder is skipped quietly. Override paths via environment variables:
 
 ```bash
-ANTIGRAVITY_CONVERSATIONS_DIR=/path/to/conversations npm run tauri:dev
+ANTIGRAVITY_CONVERSATIONS_DIR=/path/to/conversations
+CLAUDE_PROJECTS_DIR=/path/to/claude/projects   # or CLAUDE_CONFIG_DIR
+GROK_HOME=/path/to/.grok
+CODEX_SESSIONS_DIR=/path/to/codex/sessions     # or CODEX_HOME
+GRAVPULSE_PRICING_FILE=/path/to/pricing.json
 ```
+
+To set exact API rates for brand-new models (or override built-in rates) without rebuilding, create `~/.config/gravpulse/pricing.json`:
+
+```json
+{
+  "gpt-6-codex": { "inputPerM": 3.0, "cachedPerM": 0.3, "outputPerM": 15.0 },
+  "claude-sonnet-6": { "inputPerM": 2.5, "cachedPerM": 0.125, "outputPerM": 12.5 }
+}
+```
+
+Keys match exact normalized slugs first, then longest substring prefix. Changes hot-reload automatically.
 
 ---
 

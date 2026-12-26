@@ -1,3 +1,5 @@
+export type ProviderSlug = "antigravity" | "claude" | "grok" | "codex";
+
 export interface MonthlyComparison {
   currentMonthLabel: string;
   previousMonthLabel: string;
@@ -23,7 +25,20 @@ export interface ModelShare {
   postIntroCostUsd: number;
 }
 
+export interface ProviderSummary {
+  slug: ProviderSlug;
+  displayName: string;
+  calls: number;
+  callSharePercent: number;
+  inputTotal: number;
+  outputTotal: number;
+  totalTokens: number;
+  tokenSharePercent: number;
+  estimatedCostUsd: number;
+}
+
 export interface TelemetrySnapshot {
+  activeProvider: ProviderSlug | null;
   currentMonth: string;
   currentMonthLabel: string;
   previousMonth: string;
@@ -39,6 +54,7 @@ export interface TelemetrySnapshot {
   inputComparison: MonthlyComparison;
   outputComparison: MonthlyComparison;
   modelShares: ModelShare[];
+  providers: ProviderSummary[];
 }
 
 export type HoverFocus =

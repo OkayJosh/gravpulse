@@ -13,15 +13,23 @@ import {
   computeModelSegments,
   RING_RADII,
 } from "@/domain/telemetry/ringGeometry";
-import type { HoverFocus, TelemetrySnapshot } from "@/domain/telemetry/types";
+import type {
+  HoverFocus,
+  ProviderSlug,
+  TelemetrySnapshot,
+} from "@/domain/telemetry/types";
 import { MinimalLegend } from "./MinimalLegend";
 
 interface ConcentricPulseCanvasProps {
   snapshot: TelemetrySnapshot;
+  selectedProvider?: ProviderSlug | null;
+  onSelectProvider?: (provider: ProviderSlug | null) => void;
 }
 
 export function ConcentricPulseCanvas({
   snapshot,
+  selectedProvider = null,
+  onSelectProvider,
 }: ConcentricPulseCanvasProps) {
   const [focus, setFocus] = useState<HoverFocus>({ kind: "none" });
 
@@ -455,6 +463,8 @@ export function ConcentricPulseCanvas({
         snapshot={snapshot}
         focus={focus}
         onFocusChange={setFocus}
+        selectedProvider={selectedProvider}
+        onSelectProvider={onSelectProvider}
       />
     </div>
   );

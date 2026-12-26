@@ -1,11 +1,21 @@
 "use client";
 
+import { useState } from "react";
+
+import { defaultTelemetryGateway } from "@/application/telemetry/gateway";
 import { useTelemetry } from "@/application/telemetry/useTelemetry";
 import { ConcentricPulseCanvas } from "@/components/concentric/ConcentricPulseCanvas";
 import { WindowChrome } from "@/components/concentric/WindowChrome";
+import type { ProviderSlug } from "@/domain/telemetry/types";
 
 export default function HomePage() {
-  const { snapshot, loading, error } = useTelemetry();
+  const [selectedProvider, setSelectedProvider] =
+    useState<ProviderSlug | null>(null);
+  const { snapshot, loading, error } = useTelemetry(
+    defaultTelemetryGateway,
+    undefined,
+    selectedProvider
+  );
 
   return (
     <div className="relative flex min-h-screen w-screen flex-col items-center justify-center overflow-hidden bg-[#05070C]">
@@ -38,7 +48,11 @@ export default function HomePage() {
         )}
 
         {!loading && !error && snapshot && (
-          <ConcentricPulseCanvas snapshot={snapshot} />
+          <ConcentricPulseCanvas
+            snapshot={snapshot}
+            selectedProvider={selectedProvider}
+            onSelectProvider={setSelectedProvider}
+          />
         )}
       </main>
     </div>

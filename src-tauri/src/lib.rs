@@ -3,33 +3,42 @@ pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::Emitter;
 
 use crate::application::get_snapshot::GetTelemetrySnapshotUseCase;
+use crate::domain::value_objects::Provider;
+use crate::infrastructure::composite_repository::CompositeConversationRepository;
 use crate::infrastructure::fs_watcher::spawn_conversations_watcher;
-use crate::infrastructure::sqlite_repository::SqliteConversationRepository;
+use crate::infrastructure::pricing_config::{default_pricing_path, load_default_pricing_catalog};
 use crate::presentation::commands::{get_telemetry_snapshot, AppState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let repository = Arc::new(
-        SqliteConversationRepository::default_local()
-            .expect("failed to resolve Antigravity conversations directory"),
-    );
+    let repository = Arc::new(CompositeConversationRepository::default_local());
+    let active_provider: Arc<Mutex<Option<Provider>>> = Arc::new(Mutex::new(None));
 
     let watcher_repo = Arc::clone(&repository);
+    let watcher_provider = Arc::clone(&active_provider);
 
     tauri::Builder::default()
-        .manage(AppState { repository })
+        .manage(AppState {
+            repository,
+            active_provider,
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
-            let dir = watcher_repo.conversations_dir().to_path_buf();
-            spawn_conversations_watcher(dir, Duration::from_secs(2), move || {
+            let mut dirs = watcher_repo.watch_dirs().to_vec();
+            if let Some(pricing_dir) = default_pricing_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
+                dirs.push(pricing_dir);
+            }
+            spawn_conversations_watcher(dirs, Duration::from_secs(2), move || {
+                let selected = watcher_provider.lock().ok().and_then(|g| *g);
+                let pricing = load_default_pricing_catalog();
                 let uc = GetTelemetrySnapshotUseCase::new(watcher_repo.as_ref());
-                if let Ok(snapshot) = uc.execute(None) {
+                if let Ok(snapshot) = uc.execute_with_pricing(None, selected, &pricing) {
                     let _ = handle.emit("telemetry:updated", snapshot);
                 }
             });

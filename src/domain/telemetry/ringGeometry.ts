@@ -7,17 +7,84 @@ export const RING_RADII = {
 } as const;
 
 export const MODEL_COLORS: Record<string, string> = {
+  // Google Gemini (Antigravity)
   "gemini-3.8-flash": "#38bdf8",
   "gemini-4-neon": "#34d399",
   "gemini-4-hydrogen": "#818cf8",
   "gemini-4-argon": "#fbbf24",
   "gemini-4-carbon": "#f97316",
+  // Anthropic Claude
   "claude-opus-5.5": "#fb7185",
+  "claude-opus": "#f43f5e",
+  "claude-sonnet": "#fb923c",
+  "claude-haiku": "#fda4af",
+  "claude-fable": "#e879f9",
+  // xAI Grok
+  "grok-4.7": "#facc15",
+  "grok-4.3": "#eab308",
+  "grok-build": "#a3e635",
+  // OpenAI Codex / GPT
+  "gpt-5.5": "#2dd4bf",
+  "gpt-5.4": "#14b8a6",
+  "gpt-5.4-mini": "#5eead4",
+  "gpt-5.3-codex": "#06b6d4",
+  "gpt-5.2-codex": "#0ea5e9",
+  "gpt-5.1-codex": "#3b82f6",
+  "gpt-5.1-codex-mini": "#60a5fa",
+  "gpt-5.1": "#6366f1",
+  "gpt-5-codex": "#0284c7",
+  "gpt-4.1": "#a78bfa",
+  "gpt-4": "#93c5fd",
   other: "#94a3b8",
 };
 
+export const PROVIDER_COLORS: Record<string, string> = {
+  antigravity: "#22d3ee",
+  claude: "#fb923c",
+  grok: "#facc15",
+  codex: "#2dd4bf",
+};
+
+const DYNAMIC_PALETTE = [
+  "#38bdf8",
+  "#34d399",
+  "#fb923c",
+  "#2dd4bf",
+  "#fb7185",
+  "#facc15",
+  "#a78bfa",
+  "#a3e635",
+  "#60a5fa",
+  "#e879f9",
+  "#fbbf24",
+  "#4ade80",
+] as const;
+
+/**
+ * Generates a stable, harmonious high-contrast color for newly released/unlisted model slugs
+ * so they remain visually distinct on the inner ring instead of sharing flat gray.
+ */
+export function dynamicColorForSlug(slug: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < slug.length; i++) {
+    hash ^= slug.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const idx = Math.abs(hash) % DYNAMIC_PALETTE.length;
+  return DYNAMIC_PALETTE[idx];
+}
+
 export function colorForModel(slug: string): string {
-  return MODEL_COLORS[slug] ?? MODEL_COLORS.other;
+  const known = MODEL_COLORS[slug];
+  if (known) return known;
+  if (!slug || slug === "unknown" || slug === "other") {
+    return MODEL_COLORS.other;
+  }
+  return dynamicColorForSlug(slug);
+}
+
+export function colorForProvider(slug: string): string {
+  return PROVIDER_COLORS[slug] ?? MODEL_COLORS.other;
 }
 
 export function circumference(radius: number): number {

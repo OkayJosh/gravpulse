@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-import type { TelemetrySnapshot } from "@/domain/telemetry/types";
+import type {
+  ProviderSlug,
+  TelemetrySnapshot,
+} from "@/domain/telemetry/types";
 import {
   defaultTelemetryGateway,
   type TelemetryGateway,
@@ -16,7 +19,8 @@ export interface TelemetryState {
 
 export function useTelemetry(
   gateway: TelemetryGateway = defaultTelemetryGateway,
-  referenceMonth?: string
+  referenceMonth?: string,
+  provider: ProviderSlug | null = null
 ): TelemetryState {
   const [state, setState] = useState<TelemetryState>({
     snapshot: null,
@@ -29,7 +33,7 @@ export function useTelemetry(
     let unlisten: (() => void) | undefined;
 
     gateway
-      .fetchSnapshot(referenceMonth)
+      .fetchSnapshot(referenceMonth, provider)
       .then((snapshot) => {
         if (!active) return;
         setState({ snapshot, loading: false, error: null });
@@ -61,7 +65,7 @@ export function useTelemetry(
       active = false;
       if (unlisten) unlisten();
     };
-  }, [gateway, referenceMonth]);
+  }, [gateway, referenceMonth, provider]);
 
   return state;
 }

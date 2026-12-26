@@ -98,7 +98,7 @@ fn end_to_end_reads_sqlite_wal_dbs_and_deduplicates_forked_conversations() {
 
     let now = Local::now();
     let ref_month = MonthKey::new(now.year(), now.month()).unwrap();
-    let dto = uc.execute(Some(ref_month)).unwrap();
+    let dto = uc.execute(Some(ref_month), None).unwrap();
 
     assert_eq!(dto.total_calls, 3);
     assert_eq!(dto.deduplicated_calls, 1);
@@ -115,5 +115,5 @@ fn end_to_end_reads_sqlite_wal_dbs_and_deduplicates_forked_conversations() {
 fn returns_directory_not_found_for_missing_path() {
     let repo = SqliteConversationRepository::new("/nonexistent/antigravity/path".into());
     let uc = GetTelemetrySnapshotUseCase::new(&repo);
-    assert!(uc.execute(None).is_err());
+    assert!(uc.execute(None, None).is_err());
 }

@@ -1,12 +1,19 @@
-import type { TelemetrySnapshot } from "@/domain/telemetry/types";
+import type {
+  ProviderSlug,
+  TelemetrySnapshot,
+} from "@/domain/telemetry/types";
 
 export interface TelemetryGateway {
-  fetchSnapshot(referenceMonth?: string): Promise<TelemetrySnapshot>;
+  fetchSnapshot(
+    referenceMonth?: string,
+    provider?: ProviderSlug | null
+  ): Promise<TelemetrySnapshot>;
   subscribe(onUpdate: (snapshot: TelemetrySnapshot) => void): Promise<() => void>;
 }
 
 /** Realistic fallback snapshot used when previewing in a standard browser outside Tauri. */
 export const DEMO_SNAPSHOT: TelemetrySnapshot = {
+  activeProvider: null,
   currentMonth: "2026-11",
   currentMonthLabel: "Nov 2026",
   previousMonth: "2026-10",
@@ -109,6 +116,52 @@ export const DEMO_SNAPSHOT: TelemetrySnapshot = {
       postIntroCostUsd: 9.84,
     },
   ],
+  providers: [
+    {
+      slug: "antigravity",
+      displayName: "Antigravity",
+      calls: 37_622,
+      callSharePercent: 100.0,
+      inputTotal: 4_683_552_753,
+      outputTotal: 19_496_499,
+      totalTokens: 4_703_049_252,
+      tokenSharePercent: 100.0,
+      estimatedCostUsd: 821.2,
+    },
+    {
+      slug: "claude",
+      displayName: "Claude",
+      calls: 0,
+      callSharePercent: 0,
+      inputTotal: 0,
+      outputTotal: 0,
+      totalTokens: 0,
+      tokenSharePercent: 0,
+      estimatedCostUsd: 0,
+    },
+    {
+      slug: "grok",
+      displayName: "Grok",
+      calls: 0,
+      callSharePercent: 0,
+      inputTotal: 0,
+      outputTotal: 0,
+      totalTokens: 0,
+      tokenSharePercent: 0,
+      estimatedCostUsd: 0,
+    },
+    {
+      slug: "codex",
+      displayName: "Codex",
+      calls: 0,
+      callSharePercent: 0,
+      inputTotal: 0,
+      outputTotal: 0,
+      totalTokens: 0,
+      tokenSharePercent: 0,
+      estimatedCostUsd: 0,
+    },
+  ],
 };
 
 function isTauriRuntime(): boolean {
@@ -119,13 +172,48 @@ function isTauriRuntime(): boolean {
 }
 
 export class TauriTelemetryGateway implements TelemetryGateway {
-  async fetchSnapshot(referenceMonth?: string): Promise<TelemetrySnapshot> {
+  async fetchSnapshot(
+    referenceMonth?: string,
+    provider?: ProviderSlug | null
+  ): Promise<TelemetrySnapshot> {
     if (!isTauriRuntime()) {
-      return DEMO_SNAPSHOT;
+      return provider
+        ? {
+            ...DEMO_SNAPSHOT,
+            activeProvider: provider,
+            ...(provider === "antigravity"
+              ? {}
+              : {
+                  totalCalls: 0,
+                  totalTokens: 0,
+                  totalInput: 0,
+                  totalOutput: 0,
+                  cacheHitPercent: 0,
+                  estimatedCostUsd: 0,
+                  postIntroCostUsd: 0,
+                  modelShares: [],
+                  inputComparison: {
+                    ...DEMO_SNAPSHOT.inputComparison,
+                    currentTokens: 0,
+                    previousTokens: 0,
+                    currentUncached: 0,
+                    currentCached: 0,
+                    deltaPercent: null,
+                  },
+                  outputComparison: {
+                    ...DEMO_SNAPSHOT.outputComparison,
+                    currentTokens: 0,
+                    previousTokens: 0,
+                    deltaPercent: null,
+                  },
+                }),
+          }
+        : DEMO_SNAPSHOT;
     }
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<TelemetrySnapshot>("get_telemetry_snapshot", {
       referenceMonth: referenceMonth ?? null,
+      provider: provider ?? null,
     });
   }
 

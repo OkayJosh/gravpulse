@@ -5,24 +5,88 @@ import {
   formatDeltaPercent,
   formatUsd,
 } from "@/domain/telemetry/formatters";
-import { colorForModel } from "@/domain/telemetry/ringGeometry";
-import type { HoverFocus, TelemetrySnapshot } from "@/domain/telemetry/types";
+import {
+  colorForModel,
+  colorForProvider,
+} from "@/domain/telemetry/ringGeometry";
+import type {
+  HoverFocus,
+  ProviderSlug,
+  TelemetrySnapshot,
+} from "@/domain/telemetry/types";
 
 interface MinimalLegendProps {
   snapshot: TelemetrySnapshot;
   focus: HoverFocus;
   onFocusChange: (next: HoverFocus) => void;
+  selectedProvider?: ProviderSlug | null;
+  onSelectProvider?: (provider: ProviderSlug | null) => void;
 }
 
 export function MinimalLegend({
   snapshot,
   focus,
   onFocusChange,
+  selectedProvider = null,
+  onSelectProvider,
 }: MinimalLegendProps) {
   const topModel = snapshot.modelShares[0];
 
   return (
     <footer className="mt-8 flex w-full max-w-2xl flex-col items-center gap-4 border-t border-white/[0.04] pt-5">
+      {snapshot.providers.length > 0 && onSelectProvider && (
+        <div
+          data-testid="provider-filter"
+          className="flex flex-wrap items-center justify-center gap-1.5"
+        >
+          <button
+            type="button"
+            data-testid="provider-pill-all"
+            onClick={() => onSelectProvider(null)}
+            className={`mono rounded-full border px-2.5 py-0.5 text-[10px] tracking-wider transition ${
+              selectedProvider === null
+                ? "border-white/20 bg-white/10 text-white"
+                : "border-white/[0.05] text-slate-500 hover:text-slate-300"
+            }`}
+          >
+            All
+          </button>
+          {snapshot.providers.map((p) => {
+            const isSelected = selectedProvider === p.slug;
+            const hasData = p.totalTokens > 0;
+            return (
+              <button
+                key={p.slug}
+                type="button"
+                data-testid={`provider-pill-${p.slug}`}
+                onClick={() => onSelectProvider(isSelected ? null : p.slug)}
+                className={`mono flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] tracking-wider transition ${
+                  isSelected
+                    ? "border-white/25 bg-white/10 text-white"
+                    : hasData
+                      ? "border-white/[0.06] text-slate-400 hover:border-white/15 hover:text-slate-200"
+                      : "border-transparent text-slate-600 hover:text-slate-400"
+                }`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: colorForProvider(p.slug),
+                    opacity: hasData || isSelected ? 1 : 0.35,
+                  }}
+                />
+                <span>{p.displayName}</span>
+                {hasData && (
+                  <span className="text-slate-500">
+                    {formatCompactTokens(p.totalTokens)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-center gap-8 text-[11px] tracking-wide text-slate-400">
         <button
           type="button"

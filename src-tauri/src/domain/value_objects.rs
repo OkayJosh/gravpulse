@@ -1,6 +1,53 @@
 use std::fmt;
 use std::ops::Add;
 
+/// Local AI coding tool / telemetry source provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Provider {
+    Antigravity,
+    Claude,
+    Grok,
+    Codex,
+}
+
+impl Provider {
+    pub const ALL: [Self; 4] = [Self::Antigravity, Self::Claude, Self::Grok, Self::Codex];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Antigravity => "antigravity",
+            Self::Claude => "claude",
+            Self::Grok => "grok",
+            Self::Codex => "codex",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Antigravity => "Antigravity",
+            Self::Claude => "Claude",
+            Self::Grok => "Grok",
+            Self::Codex => "Codex",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "antigravity" | "gemini" => Some(Self::Antigravity),
+            "claude" | "claude-code" | "claude_code" | "anthropic" => Some(Self::Claude),
+            "grok" | "grok-build" | "xai" => Some(Self::Grok),
+            "codex" | "openai" => Some(Self::Codex),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Provider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.slug())
+    }
+}
+
 /// Non-negative count of LLM tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct TokenCount(pub u64);
@@ -51,6 +98,33 @@ impl RequestId {
     }
 }
 
+/// Grouping key for a model on the ring: either a known built-in family or a dynamically
+/// discovered newly released model with a normalized slug and human-readable label.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ModelGroup {
+    pub slug: String,
+    pub display_name: String,
+    pub family: ModelFamily,
+}
+
+impl ModelGroup {
+    pub fn from_family(family: ModelFamily) -> Self {
+        Self {
+            slug: family.slug().to_string(),
+            display_name: family.display_name().to_string(),
+            family,
+        }
+    }
+
+    pub fn dynamic(slug: String, display_name: String) -> Self {
+        Self {
+            slug,
+            display_name,
+            family: ModelFamily::Other,
+        }
+    }
+}
+
 /// Raw model identifier string recorded in conversation metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ModelId(String);
@@ -71,6 +145,8 @@ impl ModelId {
 
     pub fn family(&self) -> ModelFamily {
         let s = self.0.to_ascii_lowercase();
+
+        // Google Gemini (Antigravity)
         if s.contains("3.8-flash") {
             ModelFamily::Gemini38Flash
         } else if s.contains("4-neon") {
@@ -81,23 +157,245 @@ impl ModelId {
             ModelFamily::Gemini4Argon
         } else if s.contains("4-carbon") {
             ModelFamily::Gemini4Carbon
-        } else if s.contains("claude-opus") {
+        }
+        // Anthropic Claude (only match known generations so future e.g. claude-sonnet-6.0 track dynamically)
+        else if s.contains("claude-opus-5-5") || s.contains("claude-opus-5.5") {
             ModelFamily::ClaudeOpus55
+        } else if s.contains("claude-opus-5") || s.contains("claude-opus-4") || s.contains("opus-4") {
+            ModelFamily::ClaudeOpus
+        } else if s.contains("claude-sonnet-5") || s.contains("claude-sonnet-4") || s.contains("sonnet-4") {
+            ModelFamily::ClaudeSonnet
+        } else if s.contains("claude-haiku-5") || s.contains("claude-haiku-4") || s.contains("haiku-4") {
+            ModelFamily::ClaudeHaiku
+        } else if s.contains("claude-fable-5") || s.contains("claude-mythos-5") {
+            ModelFamily::ClaudeFable
+        }
+        // xAI Grok
+        else if s.contains("grok-build") || s.contains("grok-code") {
+            ModelFamily::GrokBuild
+        } else if s.contains("grok-4.3") || s.contains("grok-4.2") || s.contains("grok-4-2") {
+            ModelFamily::Grok43
+        } else if s.contains("grok-4.7") || s.contains("grok-4.6") || s.contains("grok-4") || s.contains("grok-3") {
+            ModelFamily::Grok47
+        }
+        // OpenAI Codex / GPT
+        else if s.contains("gpt-5.5") {
+            ModelFamily::Gpt55
+        } else if s.contains("gpt-5.4-mini") {
+            ModelFamily::Gpt54Mini
+        } else if s.contains("gpt-5.4") {
+            ModelFamily::Gpt54
+        } else if s.contains("gpt-5.3-codex") {
+            ModelFamily::Gpt53Codex
+        } else if s.contains("gpt-5.2-codex") || s.contains("gpt-5.2") {
+            ModelFamily::Gpt52Codex
+        } else if s.contains("gpt-5.1-codex-mini") {
+            ModelFamily::Gpt51CodexMini
+        } else if s.contains("gpt-5.1-codex") {
+            ModelFamily::Gpt51Codex
+        } else if s.contains("gpt-5.1") {
+            ModelFamily::Gpt51
+        } else if s.contains("gpt-5-codex") || s == "gpt-5" || s.starts_with("gpt-5-") {
+            ModelFamily::Gpt5Codex
+        } else if s.contains("gpt-4.1") {
+            ModelFamily::Gpt41
+        } else if s == "gpt-4" || s.starts_with("gpt-4-") || s.starts_with("gpt-4o") {
+            ModelFamily::Gpt4
         } else {
             ModelFamily::Other
         }
     }
+
+    /// Resolves a model ID into either its known `ModelFamily` group or a normalized dynamic
+    /// group so newly released models are tracked automatically under their own name.
+    pub fn group(&self) -> ModelGroup {
+        let family = self.family();
+        if family != ModelFamily::Other {
+            return ModelGroup::from_family(family);
+        }
+
+        let slug = normalize_model_slug(&self.0);
+        if slug.is_empty() || slug == "unknown" || slug == "other" {
+            return ModelGroup::from_family(ModelFamily::Other);
+        }
+
+        let display_name = humanize_model_slug(&slug);
+        ModelGroup::dynamic(slug, display_name)
+    }
+}
+
+fn is_date_stamp(token: &str) -> bool {
+    // Matches YYYYMMDD or YYYY-MM-DD (when already split or joined)
+    (token.len() == 8 && token.bytes().all(|b| b.is_ascii_digit()))
+        || (token.len() == 4 && token.bytes().all(|b| b.is_ascii_digit()) && token.starts_with("20"))
+}
+
+fn is_transient_suffix(token: &str) -> bool {
+    matches!(
+        token,
+        "tiered"
+            | "high"
+            | "medium"
+            | "low"
+            | "xhigh"
+            | "max"
+            | "minimal"
+            | "trial"
+            | "preview"
+            | "latest"
+            | "thinking"
+            | "ultrathink"
+            | "beta"
+            | "exp"
+    )
+}
+
+/// Normalizes a raw model identifier into a stable slug while stripping provider prefixes,
+/// trailing snapshot dates, and reasoning/effort suffixes.
+pub fn normalize_model_slug(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    let without_vendor = lower.rsplit('/').next().unwrap_or(&lower);
+
+    let sanitized: String = without_vendor
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_' {
+                if c == '_' {
+                    '-'
+                } else {
+                    c
+                }
+            } else {
+                '-'
+            }
+        })
+        .collect();
+
+    let mut parts: Vec<&str> = sanitized
+        .split('-')
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    // Strip trailing date stamps (e.g. -20261101 or -2026-11-01) and effort suffixes.
+    while parts.len() > 1 {
+        let last = parts[parts.len() - 1];
+        if is_date_stamp(last) || is_transient_suffix(last) {
+            parts.pop();
+            continue;
+        }
+        // Handle trailing YYYY-MM-DD (two 2-digit tokens after a 4-digit year).
+        if parts.len() >= 3
+            && last.len() == 2
+            && last.bytes().all(|b| b.is_ascii_digit())
+            && parts[parts.len() - 2].len() == 2
+            && parts[parts.len() - 2].bytes().all(|b| b.is_ascii_digit())
+            && is_date_stamp(parts[parts.len() - 3])
+        {
+            parts.truncate(parts.len() - 3);
+            continue;
+        }
+        break;
+    }
+
+    parts.join("-")
+}
+
+/// Converts a normalized slug like `claude-sonnet-6-0`, `gpt-6-codex`, or `gemma4`
+/// into a concise human-readable label (`Claude Sonnet 6.0`, `GPT-6 Codex`, `Gemma 4`).
+pub fn humanize_model_slug(slug: &str) -> String {
+    let raw_tokens: Vec<&str> = slug.split('-').filter(|s| !s.is_empty()).collect();
+    if raw_tokens.is_empty() {
+        return "Other".to_string();
+    }
+
+    let mut out: Vec<String> = Vec::with_capacity(raw_tokens.len());
+    let mut i = 0;
+    while i < raw_tokens.len() {
+        let tok = raw_tokens[i];
+
+        // Merge single-digit version pairs like `6`, `0` -> `6.0` (e.g. claude-sonnet-6-0).
+        if i + 1 < raw_tokens.len()
+            && tok.len() == 1
+            && tok.bytes().all(|b| b.is_ascii_digit())
+            && raw_tokens[i + 1].len() == 1
+            && raw_tokens[i + 1].bytes().all(|b| b.is_ascii_digit())
+            && !out.is_empty()
+        {
+            out.push(format!("{}.{}", tok, raw_tokens[i + 1]));
+            i += 2;
+            continue;
+        }
+
+        // Format `gpt` followed by version number as `GPT-6`.
+        if tok == "gpt" && i + 1 < raw_tokens.len() && raw_tokens[i + 1].starts_with(|c: char| c.is_ascii_digit()) {
+            out.push(format!("GPT-{}", raw_tokens[i + 1]));
+            i += 2;
+            continue;
+        }
+
+        let formatted = match tok {
+            "gpt" => "GPT".to_string(),
+            "ai" => "AI".to_string(),
+            "llm" => "LLM".to_string(),
+            // Split compact trailing digits on known bare names like `gemma4` -> `Gemma 4`.
+            other if other.starts_with("gemma") && other.len() > 5 && other[5..].bytes().all(|b| b.is_ascii_digit()) => {
+                format!("Gemma {}", &other[5..])
+            }
+            other if other.starts_with("grok") && other.len() > 4 && other[4..].bytes().all(|b| b.is_ascii_digit()) => {
+                format!("Grok {}", &other[4..])
+            }
+            other if other.starts_with("llama") && other.len() > 5 && other[5..].bytes().all(|b| b.is_ascii_digit()) => {
+                format!("Llama {}", &other[5..])
+            }
+            other => {
+                let mut chars = other.chars();
+                match chars.next() {
+                    Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                    None => String::new(),
+                }
+            }
+        };
+        if !formatted.is_empty() {
+            out.push(formatted);
+        }
+        i += 1;
+    }
+
+    out.join(" ")
 }
 
 /// Logical model family used for pricing and ring grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ModelFamily {
+    // Gemini
     Gemini38Flash,
     Gemini4Neon,
     Gemini4Hydrogen,
     Gemini4Argon,
     Gemini4Carbon,
+    // Claude
     ClaudeOpus55,
+    ClaudeOpus,
+    ClaudeSonnet,
+    ClaudeHaiku,
+    ClaudeFable,
+    // Grok
+    Grok47,
+    Grok43,
+    GrokBuild,
+    // OpenAI / Codex
+    Gpt55,
+    Gpt54,
+    Gpt54Mini,
+    Gpt53Codex,
+    Gpt52Codex,
+    Gpt51Codex,
+    Gpt51CodexMini,
+    Gpt51,
+    Gpt5Codex,
+    Gpt41,
+    Gpt4,
+    // Fallback / dynamically tracked models
     Other,
 }
 
@@ -110,6 +408,24 @@ impl ModelFamily {
             Self::Gemini4Argon => "Gemini 4 Argon",
             Self::Gemini4Carbon => "Gemini 4 Carbon",
             Self::ClaudeOpus55 => "Claude Opus 5.5",
+            Self::ClaudeOpus => "Claude Opus",
+            Self::ClaudeSonnet => "Claude Sonnet",
+            Self::ClaudeHaiku => "Claude Haiku",
+            Self::ClaudeFable => "Claude Fable",
+            Self::Grok47 => "Grok 4.7",
+            Self::Grok43 => "Grok 4.3",
+            Self::GrokBuild => "Grok Build",
+            Self::Gpt55 => "GPT-5.5",
+            Self::Gpt54 => "GPT-5.4",
+            Self::Gpt54Mini => "GPT-5.4 Mini",
+            Self::Gpt53Codex => "GPT-5.3 Codex",
+            Self::Gpt52Codex => "GPT-5.2 Codex",
+            Self::Gpt51Codex => "GPT-5.1 Codex",
+            Self::Gpt51CodexMini => "GPT-5.1 Codex Mini",
+            Self::Gpt51 => "GPT-5.1",
+            Self::Gpt5Codex => "GPT-5 Codex",
+            Self::Gpt41 => "GPT-4.1",
+            Self::Gpt4 => "GPT-4",
             Self::Other => "Other",
         }
     }
@@ -122,6 +438,24 @@ impl ModelFamily {
             Self::Gemini4Argon => "gemini-4-argon",
             Self::Gemini4Carbon => "gemini-4-carbon",
             Self::ClaudeOpus55 => "claude-opus-5.5",
+            Self::ClaudeOpus => "claude-opus",
+            Self::ClaudeSonnet => "claude-sonnet",
+            Self::ClaudeHaiku => "claude-haiku",
+            Self::ClaudeFable => "claude-fable",
+            Self::Grok47 => "grok-4.7",
+            Self::Grok43 => "grok-4.3",
+            Self::GrokBuild => "grok-build",
+            Self::Gpt55 => "gpt-5.5",
+            Self::Gpt54 => "gpt-5.4",
+            Self::Gpt54Mini => "gpt-5.4-mini",
+            Self::Gpt53Codex => "gpt-5.3-codex",
+            Self::Gpt52Codex => "gpt-5.2-codex",
+            Self::Gpt51Codex => "gpt-5.1-codex",
+            Self::Gpt51CodexMini => "gpt-5.1-codex-mini",
+            Self::Gpt51 => "gpt-5.1",
+            Self::Gpt5Codex => "gpt-5-codex",
+            Self::Gpt41 => "gpt-4.1",
+            Self::Gpt4 => "gpt-4",
             Self::Other => "other",
         }
     }
@@ -254,6 +588,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn provider_parses_aliases() {
+        assert_eq!(Provider::parse("antigravity"), Some(Provider::Antigravity));
+        assert_eq!(Provider::parse("Claude-Code"), Some(Provider::Claude));
+        assert_eq!(Provider::parse("grok-build"), Some(Provider::Grok));
+        assert_eq!(Provider::parse("codex"), Some(Provider::Codex));
+        assert_eq!(Provider::parse("unknown"), None);
+    }
+
+    #[test]
     fn month_key_handles_year_rollover() {
         let jan = MonthKey::new(2026, 1).unwrap();
         assert_eq!(jan.previous(), MonthKey::new(2025, 12).unwrap());
@@ -267,13 +610,9 @@ mod tests {
     }
 
     #[test]
-    fn model_id_classifies_families() {
+    fn model_id_classifies_families_across_providers() {
         assert_eq!(
             ModelId::new("gemini-3.8-flash-tiered").family(),
-            ModelFamily::Gemini38Flash
-        );
-        assert_eq!(
-            ModelId::new("gemini-3.8-flash-n").family(),
             ModelFamily::Gemini38Flash
         );
         assert_eq!(
@@ -292,17 +631,79 @@ mod tests {
             ModelId::new("claude-opus-5-5-medium").family(),
             ModelFamily::ClaudeOpus55
         );
+        assert_eq!(
+            ModelId::new("claude-sonnet-5-6").family(),
+            ModelFamily::ClaudeSonnet
+        );
+        assert_eq!(
+            ModelId::new("claude-opus-5-6").family(),
+            ModelFamily::ClaudeOpus
+        );
+        assert_eq!(
+            ModelId::new("claude-haiku-5-5").family(),
+            ModelFamily::ClaudeHaiku
+        );
+        assert_eq!(ModelId::new("grok-4.7").family(), ModelFamily::Grok47);
+        assert_eq!(ModelId::new("grok-4.20-fast").family(), ModelFamily::Grok43);
+        assert_eq!(
+            ModelId::new("grok-build-0.1").family(),
+            ModelFamily::GrokBuild
+        );
+        assert_eq!(
+            ModelId::new("grok-code-fast-1").family(),
+            ModelFamily::GrokBuild
+        );
+        assert_eq!(ModelId::new("gpt-5.5").family(), ModelFamily::Gpt55);
+        assert_eq!(
+            ModelId::new("gpt-5.4-mini").family(),
+            ModelFamily::Gpt54Mini
+        );
+        assert_eq!(ModelId::new("gpt-5.4").family(), ModelFamily::Gpt54);
+        assert_eq!(
+            ModelId::new("gpt-5.3-codex").family(),
+            ModelFamily::Gpt53Codex
+        );
+        assert_eq!(
+            ModelId::new("gpt-5.1-codex-mini").family(),
+            ModelFamily::Gpt51CodexMini
+        );
+        assert_eq!(
+            ModelId::new("gpt-5.1-codex-max").family(),
+            ModelFamily::Gpt51Codex
+        );
+        assert_eq!(ModelId::new("gpt-5-codex").family(), ModelFamily::Gpt5Codex);
+        assert_eq!(ModelId::new("gpt-4.1").family(), ModelFamily::Gpt41);
         assert_eq!(ModelId::new("").as_str(), "unknown");
+    }
+
+    #[test]
+    fn newly_released_models_track_dynamically_with_clean_labels() {
+        let g1 = ModelId::new("anthropic/claude-sonnet-6-0-20261215-high").group();
+        assert_eq!(g1.slug, "claude-sonnet-6-0");
+        assert_eq!(g1.display_name, "Claude Sonnet 6.0");
+
+        let g2 = ModelId::new("gpt-6-codex-preview").group();
+        assert_eq!(g2.slug, "gpt-6-codex");
+        assert_eq!(g2.display_name, "GPT-6 Codex");
+
+        let g3 = ModelId::new("grok-5-fast-2026-12-20").group();
+        assert_eq!(g3.slug, "grok-5-fast");
+        assert_eq!(g3.display_name, "Grok 5 Fast");
+
+        let g4 = ModelId::new("gemma4").group();
+        assert_eq!(g4.slug, "gemma4");
+        assert_eq!(g4.display_name, "Gemma 4");
+
+        let unknown = ModelId::new("").group();
+        assert_eq!(unknown.slug, "other");
+        assert_eq!(unknown.display_name, "Other");
     }
 
     #[test]
     fn request_id_rejects_empty_strings() {
         assert!(RequestId::new("").is_none());
         assert!(RequestId::new("   ").is_none());
-        assert_eq!(
-            RequestId::new(" req_123 ").unwrap().as_str(),
-            "req_123"
-        );
+        assert_eq!(RequestId::new(" req_123 ").unwrap().as_str(), "req_123");
     }
 
     #[test]

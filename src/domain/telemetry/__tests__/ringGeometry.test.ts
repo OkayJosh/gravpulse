@@ -38,8 +38,15 @@ describe("ringGeometry", () => {
     }
   });
 
-  it("falls back to neutral color for unknown model slugs", () => {
+  it("assigns deterministic distinct colors for unknown newly released model slugs", () => {
     expect(colorForModel("gemini-4-neon")).toBe("#34d399");
-    expect(colorForModel("unknown-model")).toBe("#94a3b8");
+    expect(colorForModel("other")).toBe("#94a3b8");
+    expect(colorForModel("unknown")).toBe("#94a3b8");
+
+    const novelA = colorForModel("claude-sonnet-6-0");
+    const novelA2 = colorForModel("claude-sonnet-6-0");
+    expect(novelA).toBe(novelA2);
+    expect(novelA).not.toBe("#94a3b8");
+    expect(novelA).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });

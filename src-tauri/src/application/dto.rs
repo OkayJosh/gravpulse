@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domain::entities::{ModelShare, MonthlyComparison, TelemetrySnapshot};
+use crate::domain::entities::{ModelShare, MonthlyComparison, ProviderSummary, TelemetrySnapshot};
 
 /// Serializable DTO returned to the Next.js frontend over Tauri v2 IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TelemetrySnapshotDto {
+    pub active_provider: Option<String>,
     pub current_month: String,
     pub current_month_label: String,
     pub previous_month: String,
@@ -21,6 +22,7 @@ pub struct TelemetrySnapshotDto {
     pub input_comparison: MonthlyComparisonDto,
     pub output_comparison: MonthlyComparisonDto,
     pub model_shares: Vec<ModelShareDto>,
+    pub providers: Vec<ProviderSummaryDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -52,6 +54,20 @@ pub struct ModelShareDto {
     pub post_intro_cost_usd: f64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSummaryDto {
+    pub slug: String,
+    pub display_name: String,
+    pub calls: u64,
+    pub call_share_percent: f64,
+    pub input_total: u64,
+    pub output_total: u64,
+    pub total_tokens: u64,
+    pub token_share_percent: f64,
+    pub estimated_cost_usd: f64,
+}
+
 impl From<MonthlyComparison> for MonthlyComparisonDto {
     fn from(c: MonthlyComparison) -> Self {
         Self {
@@ -69,8 +85,8 @@ impl From<MonthlyComparison> for MonthlyComparisonDto {
 impl From<ModelShare> for ModelShareDto {
     fn from(m: ModelShare) -> Self {
         Self {
-            slug: m.family.slug().to_string(),
-            display_name: m.family.display_name().to_string(),
+            slug: m.group.slug,
+            display_name: m.group.display_name,
             calls: m.calls,
             call_share_percent: (m.call_share.value() * 10.0).round() / 10.0,
             input_uncached: m.input_uncached.value(),
@@ -85,9 +101,26 @@ impl From<ModelShare> for ModelShareDto {
     }
 }
 
+impl From<ProviderSummary> for ProviderSummaryDto {
+    fn from(p: ProviderSummary) -> Self {
+        Self {
+            slug: p.provider.slug().to_string(),
+            display_name: p.provider.display_name().to_string(),
+            calls: p.calls,
+            call_share_percent: (p.call_share.value() * 10.0).round() / 10.0,
+            input_total: p.input_total.value(),
+            output_total: p.output_total.value(),
+            total_tokens: p.total_tokens.value(),
+            token_share_percent: (p.token_share.value() * 10.0).round() / 10.0,
+            estimated_cost_usd: p.estimated_cost.rounded_cents(),
+        }
+    }
+}
+
 impl From<TelemetrySnapshot> for TelemetrySnapshotDto {
     fn from(s: TelemetrySnapshot) -> Self {
         Self {
+            active_provider: s.active_provider.map(|p| p.slug().to_string()),
             current_month: s.current_month.to_string(),
             current_month_label: s.current_month.short_label(),
             previous_month: s.previous_month.to_string(),
@@ -103,6 +136,7 @@ impl From<TelemetrySnapshot> for TelemetrySnapshotDto {
             input_comparison: s.input_comparison.into(),
             output_comparison: s.output_comparison.into(),
             model_shares: s.model_shares.into_iter().map(Into::into).collect(),
+            providers: s.provider_summaries.into_iter().map(Into::into).collect(),
         }
     }
 }
