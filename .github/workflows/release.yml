@@ -134,6 +134,7 @@ jobs:
           repository: OkayJosh/gravpulse-releases
           token: ${{ secrets.RELEASE_REPO_TOKEN }}
           files: release-flat/*
+          name: "GravPulse ${{ github.ref_name }}"
           generate_release_notes: true
           draft: false
 

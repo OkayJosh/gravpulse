@@ -41,7 +41,7 @@ src/                 # Next.js App Router (static export)
 ## Installation
 
 **Download the latest installer for your OS:**
-👉 **[https://github.com/OkayJosh/gravpulse/releases/latest](https://github.com/OkayJosh/gravpulse/releases/latest)**
+👉 **[https://github.com/OkayJosh/gravpulse-releases/releases/latest](https://github.com/OkayJosh/gravpulse-releases/releases/latest)**
 
 Pre-built installers for Fedora, Ubuntu/Debian, Linux AppImage, macOS (Apple Silicon & Intel), and Windows are built automatically by [GitHub Actions Releases](.github/workflows/release.yml):
 

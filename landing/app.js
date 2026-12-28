@@ -1,8 +1,8 @@
 // GravPulse Landing Page Interactions (mirrors Sprout Studio pattern)
 
 (() => {
-  const RELEASES_API = "https://api.github.com/repos/OkayJosh/gravpulse/releases/latest";
-  const RELEASES_PAGE = "https://github.com/OkayJosh/gravpulse/releases/latest";
+  const RELEASES_API = "https://api.github.com/repos/OkayJosh/gravpulse-releases/releases/latest";
+  const RELEASES_PAGE = "https://github.com/OkayJosh/gravpulse-releases/releases/latest";
 
   const announcer = document.getElementById("live-announcer");
   const announce = (msg) => {
