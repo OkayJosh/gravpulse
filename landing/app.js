@@ -126,6 +126,44 @@
     });
   });
 
+  // ==================== DEMO CHAPTER SEEK PILLS ====================
+  const demoVideo = document.getElementById("demo-video");
+  const chapterPills = Array.from(document.querySelectorAll(".chapter-pill[data-seek]"));
+  if (demoVideo && chapterPills.length > 0) {
+    const chapters = chapterPills
+      .map((pill) => ({ pill, time: Number.parseFloat(pill.dataset.seek || "0") }))
+      .sort((a, b) => a.time - b.time);
+
+    const setActiveChapter = (activePill) => {
+      chapters.forEach(({ pill }) => {
+        const active = pill === activePill;
+        pill.classList.toggle("is-active", active);
+        pill.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    };
+
+    chapters.forEach(({ pill, time }) => {
+      pill.addEventListener("click", () => {
+        demoVideo.currentTime = time;
+        setActiveChapter(pill);
+        const playPromise = demoVideo.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {});
+        }
+        announce(`Jumped demo to ${pill.textContent.trim()}`);
+      });
+    });
+
+    demoVideo.addEventListener("timeupdate", () => {
+      const t = demoVideo.currentTime;
+      let current = chapters[0].pill;
+      for (const item of chapters) {
+        if (t + 0.15 >= item.time) current = item.pill;
+      }
+      setActiveChapter(current);
+    });
+  }
+
   // ==================== COPY DNF COMMAND ====================
   const copyBtn = document.getElementById("copy-dnf-btn");
   const cmdText = document.getElementById("dnf-cmd-text");

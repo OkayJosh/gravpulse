@@ -72,6 +72,7 @@
         </a>
 
         <div class="nav-links">
+          <a href="#demo">Demo</a>
           <a href="#features">How it helps</a>
           <a href="#providers">Tools</a>
           <a href="#feedback">Feedback</a>
@@ -290,6 +291,73 @@
             <span class="provider-name"><i class="dot dot-teal"></i>Codex CLI</span>
             <span class="mono provider-path">Local rollout logs</span>
           </div>
+        </div>
+      </section>
+
+      <!-- LIVE DEMO -->
+      <section class="demo-section" id="demo" aria-labelledby="demo-title">
+        <div class="demo-head">
+          <p class="mono demo-kicker">30-SECOND WALKTHROUGH</p>
+          <h2 id="demo-title">See GravPulse running on real local logs</h2>
+          <p class="demo-sub">
+            Switch between provider and model lenses, inspect cache hit rates, adjust local pricing, compare months, and export an anonymized monthly pulse card.
+          </p>
+        </div>
+
+        <div class="demo-frame">
+          <div class="app-chrome demo-chrome">
+            <div class="chrome-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="chrome-title">
+              <strong>GravPulse</strong>
+              <span class="mono chrome-sub"><i class="dot-mini"></i>Live desktop capture · 1080p</span>
+            </div>
+            <span class="mono demo-duration">0:30</span>
+          </div>
+
+          <div class="demo-video-wrap">
+            <video
+              id="demo-video"
+              class="demo-video"
+              controls
+              playsinline
+              preload="metadata"
+              poster="/assets/gravpulse-demo-poster.jpg"
+              aria-label="30-second narrated walkthrough of GravPulse"
+            >
+              <source src="/assets/gravpulse-demo.mp4" type="video/mp4" />
+              Your browser does not support embedded MP4 playback.
+              <a href="/assets/gravpulse-demo.mp4">Download the walkthrough video</a>.
+            </video>
+          </div>
+        </div>
+
+        <div class="chapter-bar" role="group" aria-label="Jump to demo chapter">
+          <button type="button" class="chapter-pill is-active" data-seek="0" aria-pressed="true">
+            <span class="mono chapter-time">0:00</span>
+            <span>Overview</span>
+          </button>
+          <button type="button" class="chapter-pill" data-seek="6" aria-pressed="false">
+            <span class="mono chapter-time">0:06</span>
+            <span>Models lens</span>
+          </button>
+          <button type="button" class="chapter-pill" data-seek="9" aria-pressed="false">
+            <span class="mono chapter-time">0:09</span>
+            <span>Efficiency</span>
+          </button>
+          <button type="button" class="chapter-pill" data-seek="12" aria-pressed="false">
+            <span class="mono chapter-time">0:12</span>
+            <span>Pricing</span>
+          </button>
+          <button type="button" class="chapter-pill" data-seek="15.6" aria-pressed="false">
+            <span class="mono chapter-time">0:16</span>
+            <span>History</span>
+          </button>
+          <button type="button" class="chapter-pill" data-seek="24.4" aria-pressed="false">
+            <span class="mono chapter-time">0:24</span>
+            <span>Pulse card</span>
+          </button>
         </div>
       </section>
 
