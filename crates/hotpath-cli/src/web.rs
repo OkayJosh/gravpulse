@@ -36,13 +36,23 @@ const WEB_HTML: &str = r#"<!DOCTYPE html>
   .kpi-val { font-size: 26px; font-weight: 300; margin-bottom: 4px; }
   .kpi-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; }
   table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--dim); padding: 12px 16px; border-bottom: 1px solid var(--border); }
-  td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; }
+  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--dim); padding: 12px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; vertical-align: middle; }
+  tr.hot-row { cursor: pointer; transition: background 120ms ease; }
+  tr.hot-row:hover { background: rgba(34,211,238,0.05); }
+  tr.detail-row td { background: #060911; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  .detail-grid { display: flex; flex-direction: column; gap: 12px; }
+  .detail-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--dim); margin-bottom: 6px; }
+  pre.script-box { background: #0a0e18; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-size: 12px; line-height: 1.55; color: #e2e8f0; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .copy-btn { background: rgba(34,211,238,0.12); color: var(--cyan); border: 1px solid rgba(34,211,238,0.3); border-radius: 6px; padding: 4px 9px; font-size: 11px; cursor: pointer; }
+  .copy-btn:hover { background: rgba(34,211,238,0.22); }
+  .nowrap { white-space: nowrap; }
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); }
   .badge.prune { color: var(--rose); border-color: rgba(251,113,133,0.35); background: rgba(251,113,133,0.08); }
   .badge.lazy { color: var(--cyan); border-color: rgba(34,211,238,0.35); background: rgba(34,211,238,0.08); }
   .badge.eager { color: var(--emerald); border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.08); }
-  code { background: #060911; border: 1px solid var(--border); padding: 3px 7px; border-radius: 6px; font-size: 12px; color: var(--cyan); }
+  code { background: #060911; border: 1px solid var(--border); padding: 3px 7px; border-radius: 6px; font-size: 12px; color: var(--cyan); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -68,6 +78,20 @@ const WEB_HTML: &str = r#"<!DOCTYPE html>
     </main>
   </div>
 <script>
+function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function toggleDetail(id){
+  const el = document.getElementById('detail-' + id);
+  if (el) el.style.display = el.style.display === 'none' ? 'table-row' : 'none';
+}
+function copyText(btn, text, e){
+  e.stopPropagation();
+  if (navigator.clipboard) navigator.clipboard.writeText(text);
+  const old = btn.textContent;
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = old; }, 1200);
+}
 function showTab(t){
   document.getElementById('view-hot').style.display = t==='hot' ? 'block' : 'none';
   document.getElementById('view-dead').style.display = t==='dead' ? 'block' : 'none';
@@ -82,15 +106,41 @@ fetch('/api/report').then(r=>r.json()).then(d=>{
   document.getElementById('k-hot').textContent = d.hot_paths.length;
   document.getElementById('k-tok').textContent = '-' + d.reclaimable_tokens_per_turn.toLocaleString();
   document.getElementById('k-save').textContent = '-$' + d.estimated_monthly_prompt_savings_usd.toFixed(2);
-  const hotRows = d.hot_paths.map(c => `<tr>
-    <td class="mono" style="color:var(--cyan)">${c.cluster_id}</td>
-    <td class="mono">${c.slug}</td>
-    <td class="mono">${c.invocations}×</td>
-    <td class="mono" style="color:${c.retry_rate>=25?'var(--amber)':'var(--muted)'}">${c.retry_rate.toFixed(0)}%</td>
-    <td class="mono">$${c.attributed_cost_usd.toFixed(2)}</td>
-    <td><code>hotpath promote ${c.cluster_id} --test</code></td>
-  </tr>`).join('');
-  document.getElementById('view-hot').innerHTML = `<table><thead><tr><th>Cluster</th><th>Script Slug</th><th>Runs</th><th>Retry</th><th>Cost</th><th>Promote Command</th></tr></thead><tbody>${hotRows || '<tr><td colspan="6" class="mono" style="color:var(--dim)">No repeated shell clusters in this window.</td></tr>'}</tbody></table>`;
+  const hotRows = d.hot_paths.map((c, idx) => {
+    const cmd = 'hotpath promote ' + c.cluster_id + ' --test';
+    const providers = Object.entries(c.provider_counts || {}).map(([k,v]) => esc(k) + ': ' + v + '×').join(' · ');
+    const samples = (c.sample_commands && c.sample_commands.length ? c.sample_commands : [c.normalized_template])
+      .map((s, i) => '<pre class="script-box mono">' + esc(s) + '</pre>').join('');
+    const params = (c.parameters && c.parameters.length) ? 'Params: ' + c.parameters.map(p => '<code>' + esc(p) + '</code>').join(' ') : '';
+    return `<tr class="hot-row" onclick="toggleDetail(${idx})">
+      <td class="mono nowrap" style="color:var(--cyan)">${esc(c.cluster_id)}</td>
+      <td class="mono">${esc(c.slug)} <span style="color:var(--dim);font-size:11px">▾</span></td>
+      <td class="mono nowrap">${c.invocations}×</td>
+      <td class="mono nowrap" style="color:${c.retry_rate>=25?'var(--amber)':'var(--muted)'}">${c.retry_rate.toFixed(0)}%</td>
+      <td class="mono nowrap">$${c.attributed_cost_usd.toFixed(2)}</td>
+      <td class="nowrap"><code>${esc(cmd)}</code> <button class="copy-btn mono" onclick="copyText(this, '${esc(cmd)}', event)">Copy</button></td>
+    </tr>
+    <tr id="detail-${idx}" class="detail-row" style="display:none">
+      <td colspan="6">
+        <div class="detail-grid">
+          <div class="meta-row mono">
+            <span>${providers}</span>
+            <span style="color:var(--emerald)">Est. savings: -$${(c.estimated_monthly_savings_usd||0).toFixed(2)}/mo</span>
+            ${params}
+          </div>
+          <div>
+            <div class="detail-lbl mono">Normalized Template</div>
+            <pre class="script-box mono" style="color:var(--cyan)">${esc(c.normalized_template)}</pre>
+          </div>
+          <div>
+            <div class="detail-lbl mono">Actual Executed Script Samples (${(c.sample_commands||[]).length})</div>
+            ${samples}
+          </div>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  document.getElementById('view-hot').innerHTML = `<table><thead><tr><th>Cluster</th><th>Script Slug (click to inspect)</th><th>Runs</th><th>Retry</th><th>Cost</th><th>Promote Command</th></tr></thead><tbody>${hotRows || '<tr><td colspan="6" class="mono" style="color:var(--dim)">No repeated shell clusters in this window.</td></tr>'}</tbody></table>`;
   const deadRows = d.installed_tools.map(t => `<tr>
     <td class="mono">${t.tool_name}</td>
     <td class="mono" style="color:var(--muted)">${t.harnesses.join(', ')}</td>
