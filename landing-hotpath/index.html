@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hotpath · Your agent solves it once. Hotpath turns it into a skill.</title>
+  <meta name="description" content="Local-first AI agent hot-path analyzer, script-to-skill compiler, context-window pruner, and skill profile manager by Etentlabs." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="nav-wrap">
+    <nav class="nav-pill" aria-label="Primary navigation">
+      <a href="#" class="brand">
+        <span class="brand-mark">h</span>
+        <span>Hotpath</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#screens">Product</a>
+        <a href="#calculator">Savings</a>
+        <a href="#compare">Compare</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <a href="https://github.com/OkayJosh/hotpath-releases" class="btn-primary" target="_blank" rel="noreferrer">Download CLI →</a>
+    </nav>
+  </div>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow"><span class="dot"></span>Local-first CLI &amp; skill compiler for AI coding agents · by Etentlabs</div>
+        <h1>Your agent solves it once. Hotpath turns it into a skill.</h1>
+        <p class="hero-sub">
+          Hotpath watches what Antigravity, Claude Code, Codex CLI, and Cursor actually execute—compiles repeated ad-hoc scripts into tested skills, prunes dead-weight MCP schemas and unused skills from your system prompt, and runs 100% locally.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#install" class="btn-primary">Install free CLI →</a>
+          <a href="#calculator" class="btn-secondary">Estimate monthly savings</a>
+          <div class="install-bar" id="install">
+            <span class="prompt">$</span>
+            <span id="install-cmd">npx @etentlabs/hotpath init</span>
+            <button type="button" id="copy-install">Copy</button>
+          </div>
+        </div>
+
+        <div class="proof-strip">
+          <div class="proof-item">
+            <strong>3.4 MB native Rust binary</strong>
+            <span>Zero daemon, &lt;10ms hook overhead, SQLite WAL local cache.</span>
+          </div>
+          <div class="proof-item">
+            <strong>Every harness you run</strong>
+            <span>Antigravity, Claude Code, Codex CLI, Cursor &amp; any stdio MCP server.</span>
+          </div>
+          <div class="proof-item">
+            <strong>Reversible skill profiles</strong>
+            <span>Park unused skills (0 tok/turn) or switch profiles in one command.</span>
+          </div>
+          <div class="proof-item">
+            <strong>100% local &amp; redacted</strong>
+            <span>Pre-write secret scrubbing before telemetry ever touches disk.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="screens">
+      <div class="container">
+        <div class="section-kicker">Product Surfaces</div>
+        <h2>Inspect the live execution layer.</h2>
+        <p class="section-lead">
+          Use Hotpath directly from your terminal, launch the local <span class="mono">127.0.0.1:4190</span> studio with <span class="mono">hotpath report --web</span>, or pair it with GravPulse Desktop for read-only concentric ring discovery.
+        </p>
+
+        <div class="showcase-tabs" role="tablist">
+          <button type="button" class="showcase-tab active" data-shot="cli">CLI Report TUI</button>
+          <button type="button" class="showcase-tab" data-shot="promote">Skill Promotion</button>
+          <button type="button" class="showcase-tab" data-shot="prune">Context Pruner</button>
+          <button type="button" class="showcase-tab" data-shot="sync">Harness Sync</button>
+          <button type="button" class="showcase-tab" data-shot="gravpulse">GravPulse Desktop</button>
+        </div>
+
+        <div class="showcase-frame">
+          <img id="showcase-img" src="./assets/cli-init-report.jpg" alt="Hotpath CLI Report TUI" />
+          <div class="showcase-caption">
+            <span id="showcase-desc">Backfills local agent logs in seconds, clusters repeated scripts, and quantifies dead-weight MCP/skill token tax.</span>
+            <code id="showcase-cmd">$ hotpath report --days 14</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section-kicker">Closed-Loop Workflow</div>
+        <h2>How it works, in three steps.</h2>
+        <p class="section-lead">
+          No rewrite, no cloud proxy, no vendor lock-in. Hotpath turns live agent behavior into Git-reviewable skills and lean system prompts.
+        </p>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">01 · OBSERVE</span>
+            <h3>Surface repeated scripts &amp; dead tools</h3>
+            <p>Reads local Antigravity, Claude Code, Codex, and MCP logs into an incremental SQLite cache—grouping similar shell commands via SimHash and auditing every installed MCP server, skill, and rule file.</p>
+            <div class="step-code">$ hotpath report --web</div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02 · PROMOTE</span>
+            <h3>Compile hot paths into tested skills</h3>
+            <p>Scaffolds a versioned <span class="mono">.hotpath/skills/&lt;slug&gt;/</span> bundle (<span class="mono">SKILL.md</span>, <span class="mono">run.sh</span>, <span class="mono">test.sh</span>, <span class="mono">manifest.json</span>), runs syntax and smoke tests, and syncs across Claude, Cursor, and Codex.</p>
+            <div class="step-code">$ hotpath promote cluster-01 --test</div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03 · PRUNE &amp; PROFILE</span>
+            <h3>Keep system prompts razor-lean</h3>
+            <p>Defers unused MCP schemas with <span class="mono">defer_loading: true</span>, reversibly parks 0-call skills into <span class="mono">~/.hotpath/skill-library/</span>, and lets you switch named skill profiles on demand.</p>
+            <div class="step-code">$ hotpath archive unused &amp;&amp; hotpath profile apply demo</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="calculator">
+      <div class="container">
+        <div class="section-kicker">Context &amp; Replay Economics</div>
+        <h2>Your agents redo the same work every day.</h2>
+        <p class="section-lead">
+          Estimate what repeated ad-hoc scripts and unused MCP/skill schemas cost your team each month—and what Hotpath reclaims.
+        </p>
+
+        <div class="calc-grid">
+          <div class="calc-panel">
+            <div class="slider-group">
+              <label for="sl-devs"><span>Active developers using AI agents</span><span id="val-devs">10 devs</span></label>
+              <input id="sl-devs" type="range" min="1" max="100" value="10" />
+            </div>
+            <div class="slider-group">
+              <label for="sl-runs"><span>Repeated script runs / dev / day</span><span id="val-runs">12 runs</span></label>
+              <input id="sl-runs" type="range" min="2" max="50" value="12" />
+            </div>
+            <div class="slider-group">
+              <label for="sl-dead"><span>Unused MCP tools &amp; skills in prompt</span><span id="val-dead">18 tools</span></label>
+              <input id="sl-dead" type="range" min="0" max="60" value="18" />
+            </div>
+          </div>
+
+          <div class="calc-result">
+            <div>
+              <div class="bill-row">
+                <span style="color:var(--muted)">Current monthly waste</span>
+                <span class="bill-val before" id="out-before">$1,842/mo</span>
+              </div>
+              <div class="bill-row" style="margin-top:16px">
+                <span>Estimated reclaimed with Hotpath</span>
+                <span class="bill-val saved" id="out-saved">-$1,566/mo</span>
+              </div>
+            </div>
+            <div class="mono" style="font-size:13px;color:var(--muted)">
+              Prompt tax cut: <strong id="out-tok" style="color:var(--cyan)">-14,400 tok/turn</strong> · Deterministic skill promotion + lazy MCP loading.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="paper" id="compare">
+      <div class="container">
+        <div class="section-kicker">Positioning</div>
+        <h2>How Hotpath compares.</h2>
+        <p class="section-lead">
+          MCP registries list what exists; observability tools dump raw traces. Hotpath closes the operational loop between live execution and reusable engineering assets.
+        </p>
+
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Hotpath (Etentlabs)</th>
+              <th>MCP Registries</th>
+              <th>LLM Observability</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Captures ad-hoc shell &amp; script dark matter</td>
+              <td class="hl">Yes — SimHash clusters &amp; templates</td>
+              <td>No (static packages only)</td>
+              <td>Raw unstructured text spans</td>
+            </tr>
+            <tr>
+              <td>Compiles repeated runs into tested skills</td>
+              <td class="hl">One-command SKILL.md + run.sh + test.sh</td>
+              <td>Manual authoring</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Prunes dead MCP schemas &amp; parks unused skills</td>
+              <td class="hl">Yes — reversible library &amp; profiles</td>
+              <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Cross-harness sync (Antigravity, Claude, Codex, Cursor)</td>
+              <td class="hl">Native local sync</td>
+              <td>Single catalog</td>
+              <td>Read-only traces</td>
+            </tr>
+            <tr>
+              <td>Privacy model</td>
+              <td class="hl">100% local SQLite + pre-write redaction</td>
+              <td>Cloud catalog</td>
+              <td>Cloud trace ingestion</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section-kicker">Simple Pricing</div>
+        <h2>No per-tool-call metering. Ever.</h2>
+        <p class="section-lead">
+          Metering every invocation punishes teams for instrumenting their agents. Start free locally, then expand by seat when your team shares a private skill registry.
+        </p>
+
+        <div class="pricing-grid">
+          <div class="price-card">
+            <div class="price-tier">Local CLI</div>
+            <div class="price-amount">$0 <span>/ forever</span></div>
+            <ul class="price-list">
+              <li>Native 3.4 MB Rust binary (Linux, macOS, Windows)</li>
+              <li>Antigravity, Claude Code, Codex &amp; Cursor analytics</li>
+              <li>Local web studio (<span class="mono">hotpath report --web</span>)</li>
+              <li>Script-to-skill promotion, pruning &amp; skill profiles</li>
+            </ul>
+            <a href="https://github.com/OkayJosh/hotpath-releases" class="btn-secondary" target="_blank" rel="noreferrer">Download free CLI</a>
+          </div>
+
+          <div class="price-card featured">
+            <div class="price-tier">Team Registry</div>
+            <div class="price-amount">$40 <span>/ active dev / mo</span></div>
+            <ul class="price-list">
+              <li>Everything in Local CLI</li>
+              <li>Shared private Git-backed team skill registry</li>
+              <li>Cross-repo skill ROI &amp; retry attribution</li>
+              <li>Automated cross-harness manifest syncing</li>
+            </ul>
+            <a href="mailto:hello@etentlabs.com?subject=Hotpath%20Team%20Early%20Access" class="btn-primary">Request Team Access →</a>
+          </div>
+
+          <div class="price-card">
+            <div class="price-tier">Enterprise</div>
+            <div class="price-amount">$50k+ <span>/ yr</span></div>
+            <ul class="price-list">
+              <li>Capability-level RBAC &amp; approval gates</li>
+              <li>Sentinel PR review &amp; invariant enforcement</li>
+              <li>Tamper-evident audit logs &amp; SSO/SCIM</li>
+              <li>Self-hosted / VPC deployment</li>
+            </ul>
+            <a href="mailto:hello@etentlabs.com?subject=Hotpath%20Enterprise%20Inquiry" class="btn-secondary">Talk to Etentlabs</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-kicker">FAQ</div>
+        <h2>Quick answers before you install.</h2>
+        <div class="faq-list">
+          <div class="faq-item">
+            <h3>Does Hotpath send my code or secrets to the cloud?</h3>
+            <p>Never. Hotpath v0.1 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
+          </div>
+          <div class="faq-item">
+            <h3>Does pruning delete my MCP servers or SKILL.md files?</h3>
+            <p>No. <span class="mono">hotpath prune --apply</span> creates a <span class="mono">.bak</span> backup and adds <span class="mono">defer_loading: true</span>. <span class="mono">hotpath archive</span> moves skills to <span class="mono">~/.hotpath/skill-library/</span> so you can restore any skill with <span class="mono">hotpath use &lt;slug&gt;</span>.</p>
+          </div>
+          <div class="faq-item">
+            <h3>How does Hotpath relate to GravPulse?</h3>
+            <p>Both share the MIT <span class="mono">gravpulse-core</span> Rust telemetry engine. GravPulse Desktop stays 100% read-only for visual token and hot-path discovery; Hotpath CLI handles skill compilation, pruning, and profiles.</p>
+          </div>
+          <div class="faq-item">
+            <h3>Do I have to rewrite my agent or switch IDEs?</h3>
+            <p>No. Run <span class="mono">hotpath init</span> to backfill existing Antigravity, Claude Code, Codex, and Cursor logs immediately—and optionally wrap any stdio MCP server with <span class="mono">hotpath wrap -- &lt;cmd&gt;</span>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="container">
+        <h2>Stop paying agents to improvise twice.</h2>
+        <div class="hero-actions">
+          <a href="https://github.com/OkayJosh/hotpath-releases" class="btn-primary" target="_blank" rel="noreferrer">Download Hotpath CLI →</a>
+          <a href="https://gravpulse.etentlabs.com" class="btn-secondary" target="_blank" rel="noreferrer">Explore GravPulse Desktop</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span>© 2026 Etentlabs · Hotpath (<span class="mono">hotpath.etentlabs.com</span>)</span>
+      <div class="footer-links">
+        <a href="https://github.com/OkayJosh/hotpath-releases" target="_blank" rel="noreferrer">CLI Releases</a>
+        <a href="https://gravpulse.etentlabs.com" target="_blank" rel="noreferrer">GravPulse</a>
+        <a href="mailto:hello@etentlabs.com">Contact</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
