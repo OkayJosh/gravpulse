@@ -91,7 +91,73 @@ fn scan_skills_dir(dir: &Path, harness: &str, out: &mut BTreeMap<String, Discove
     }
 }
 
-/// Scans repo-local and user-global harness manifests for MCP servers and skills,
+fn scan_codex_mcp_toml(path: &Path, out: &mut BTreeMap<String, DiscoveredTool>) {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return;
+    };
+    let path_str = path.to_string_lossy().to_string();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let Some(inner) = trimmed
+            .strip_prefix("[mcp_servers.")
+            .and_then(|s| s.strip_suffix(']'))
+        else {
+            continue;
+        };
+        // Ignore nested tables like `[mcp_servers.postgres.env]`
+        if inner.contains('.') || inner.is_empty() {
+            continue;
+        }
+        let server_name = inner.trim_matches('"').trim_matches('\'').to_string();
+        let key = format!("mcp:{server_name}");
+        let entry = out.entry(key).or_default();
+        entry.server_name = server_name;
+        entry.harnesses.insert("Codex CLI".to_string());
+        entry.schema_token_tax = entry.schema_token_tax.max(1200);
+        if entry.config_path.is_empty() {
+            entry.config_path = path_str.clone();
+        }
+    }
+}
+
+fn scan_rule_file(
+    path: &Path,
+    label: &str,
+    harness: &str,
+    out: &mut BTreeMap<String, DiscoveredTool>,
+) {
+    let Ok(meta) = fs::metadata(path) else {
+        return;
+    };
+    if !meta.is_file() || meta.len() == 0 {
+        return;
+    }
+    let est_tokens = meta.len().div_ceil(4);
+    let key = format!("rule:{label}");
+    let slot = out.entry(key).or_default();
+    slot.server_name = "rules-file".to_string();
+    slot.harnesses.insert(harness.to_string());
+    slot.schema_token_tax = slot.schema_token_tax.max(est_tokens);
+    if slot.config_path.is_empty() {
+        slot.config_path = path.to_string_lossy().to_string();
+    }
+}
+
+fn scan_rules_dir(dir: &Path, harness: &str, out: &mut BTreeMap<String, DiscoveredTool>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                scan_rule_file(&p, name, harness, out);
+            }
+        }
+    }
+}
+
+/// Scans repo-local and user-global harness manifests for MCP servers, skills, and rule files,
 /// cross-referencing against observed invocations to classify Eager / Lazy / Prune.
 pub fn scan_installed_tools(
     repo_root: Option<&Path>,
@@ -106,12 +172,21 @@ pub fn scan_installed_tools(
         scan_skills_dir(&root.join(".claude/skills"), "Claude Code", &mut discovered);
         scan_skills_dir(&root.join(".cursor/skills"), "Cursor", &mut discovered);
         scan_skills_dir(&root.join(".agents/skills"), "Codex CLI", &mut discovered);
+        scan_rule_file(&root.join("CLAUDE.md"), "CLAUDE.md", "Claude Code", &mut discovered);
+        scan_rule_file(&root.join("AGENTS.md"), "AGENTS.md", "Codex CLI", &mut discovered);
+        scan_rule_file(&root.join("GEMINI.md"), "GEMINI.md", "Antigravity", &mut discovered);
+        scan_rule_file(&root.join(".cursorrules"), ".cursorrules", "Cursor", &mut discovered);
+        scan_rules_dir(&root.join(".cursor/rules"), "Cursor", &mut discovered);
     }
 
     if let Some(home) = dirs::home_dir() {
         scan_mcp_json(&home.join(".claude.json"), "Claude Code", &mut discovered);
         scan_mcp_json(&home.join(".claude/settings.json"), "Claude Code", &mut discovered);
         scan_mcp_json(&home.join(".cursor/mcp.json"), "Cursor", &mut discovered);
+        scan_mcp_json(&home.join(".gemini/config/mcp_config.json"), "Antigravity", &mut discovered);
+        scan_mcp_json(&home.join(".gemini/antigravity/mcp_config.json"), "Antigravity", &mut discovered);
+        scan_codex_mcp_toml(&home.join(".codex/config.toml"), &mut discovered);
+
         scan_skills_dir(&home.join(".claude/skills"), "Claude Code", &mut discovered);
         scan_skills_dir(&home.join(".cursor/skills"), "Cursor", &mut discovered);
         scan_skills_dir(&home.join(".agents/skills"), "Codex CLI", &mut discovered);
@@ -120,6 +195,12 @@ pub fn scan_installed_tools(
             "Antigravity",
             &mut discovered,
         );
+
+        scan_rule_file(&home.join(".claude/CLAUDE.md"), "~/.claude/CLAUDE.md", "Claude Code", &mut discovered);
+        scan_rule_file(&home.join(".codex/AGENTS.md"), "~/.codex/AGENTS.md", "Codex CLI", &mut discovered);
+        scan_rule_file(&home.join(".gemini/GEMINI.md"), "~/.gemini/GEMINI.md", "Antigravity", &mut discovered);
+        scan_rules_dir(&home.join(".gemini/rules"), "Antigravity", &mut discovered);
+        scan_rules_dir(&home.join(".gemini/config/rules"), "Antigravity", &mut discovered);
     }
 
     // Build usage lookup by normalized tool name, server prefix, and skill path reads.
@@ -155,8 +236,18 @@ pub fn scan_installed_tools(
         .into_iter()
         .map(|(tool_name, info)| {
             let lower_key = tool_name.to_ascii_lowercase();
+            let is_rule = info.server_name == "rules-file";
             let calls = usage_counts.get(&lower_key).copied().unwrap_or(0);
-            let policy = if calls == 0 {
+            let policy = if is_rule {
+                // Rule files are injected on every turn; flag bloated ones by token size.
+                if info.schema_token_tax > 2_500 {
+                    ToolPolicy::Prune
+                } else if info.schema_token_tax > 1_000 {
+                    ToolPolicy::Lazy
+                } else {
+                    ToolPolicy::Eager
+                }
+            } else if calls == 0 {
                 ToolPolicy::Prune
             } else if calls < 5 {
                 ToolPolicy::Lazy
