@@ -19,6 +19,7 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
+         PRAGMA busy_timeout = 5000;
          CREATE TABLE IF NOT EXISTS scanned_files (
              path TEXT PRIMARY KEY,
              mtime_secs INTEGER NOT NULL,

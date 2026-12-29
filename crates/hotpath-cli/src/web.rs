@@ -1,5 +1,8 @@
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use gravpulse_core::hotpath::entities::HotPathReport;
 
@@ -104,32 +107,42 @@ fetch('/api/report').then(r=>r.json()).then(d=>{
 </html>
 "#;
 
-/// Starts a 100% local HTTP server on `127.0.0.1:<port>` serving the Hotpath web report.
+fn handle_connection(mut stream: TcpStream, report_json: Arc<String>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let mut buf = [0u8; 4096];
+    let Ok(n) = stream.read(&mut buf) else {
+        return;
+    };
+    if n == 0 {
+        return;
+    }
+    let req = String::from_utf8_lossy(&buf[..n]);
+    let is_api = req.starts_with("GET /api/report");
+    let (content_type, body): (&str, &str) = if is_api {
+        ("application/json; charset=utf-8", report_json.as_str())
+    } else {
+        ("text/html; charset=utf-8", WEB_HTML)
+    };
+    let resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.flush();
+}
+
+/// Starts a 100% local concurrent HTTP server on `127.0.0.1:<port>` serving the Hotpath web report.
 pub fn serve_local_report(report: &HotPathReport, port: u16) -> Result<(), String> {
     let addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&addr).map_err(|e| format!("bind {addr}: {e}"))?;
-    let report_json = serde_json::to_string(report).unwrap_or_else(|_| "{}".to_string());
+    let report_json = Arc::new(serde_json::to_string(report).unwrap_or_else(|_| "{}".to_string()));
 
     println!("Hotpath local web UI listening at http://{addr} (Ctrl+C to stop)");
 
     for stream in listener.incoming().flatten() {
-        let mut stream = stream;
-        let mut buf = [0u8; 2048];
-        let Ok(n) = stream.read(&mut buf) else {
-            continue;
-        };
-        let req = String::from_utf8_lossy(&buf[..n]);
-        let is_api = req.starts_with("GET /api/report");
-        let (content_type, body) = if is_api {
-            ("application/json; charset=utf-8", report_json.as_str())
-        } else {
-            ("text/html; charset=utf-8", WEB_HTML)
-        };
-        let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        let _ = stream.write_all(resp.as_bytes());
+        let json = Arc::clone(&report_json);
+        thread::spawn(move || handle_connection(stream, json));
     }
     Ok(())
 }
