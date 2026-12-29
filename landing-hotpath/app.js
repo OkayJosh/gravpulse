@@ -182,12 +182,25 @@
     },
   };
 
+  const demoOrder = ["report", "promote", "prune", "profile"];
   let activeDemo = "report";
+  let autoTimer = null;
+  let paused = false;
+  const termWindow = document.querySelector(".term-window");
   const termOut = document.getElementById("term-output");
   const traceTitle = document.getElementById("trace-title");
   const traceStatus = document.getElementById("trace-status");
   const traceSteps = document.getElementById("trace-steps");
   const termNote = document.getElementById("term-note");
+
+  function scheduleNext() {
+    if (autoTimer) clearTimeout(autoTimer);
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    autoTimer = setTimeout(() => {
+      const nextIdx = (demoOrder.indexOf(activeDemo) + 1) % demoOrder.length;
+      playDemo(demoOrder[nextIdx]);
+    }, 4600);
+  }
 
   function playDemo(key) {
     activeDemo = key;
@@ -199,16 +212,37 @@
     traceStatus.classList.toggle("warn", d.statusWarn);
     termNote.textContent = d.note;
     termOut.innerHTML = d.lines
-      .map((html, i) => `<div class="t-line" style="animation-delay:${i * 75}ms">${html}</div>`)
+      .map((html, i) => `<div class="t-line" style="animation-delay:${i * 110}ms">${html}</div>`)
       .join("");
     traceSteps.innerHTML = d.steps
-      .map((s) => `<div class="trace-card ${s.cls}"><span>${s.label}</span><span class="trace-badge">${s.badge}</span></div>`)
+      .map((s, i) => `<div class="trace-card ${s.cls} t-line" style="animation-delay:${180 + i * 160}ms"><span>${s.label}</span><span class="trace-badge">${s.badge}</span></div>`)
       .join("");
+    scheduleNext();
   }
 
-  document.querySelectorAll(".term-tab").forEach((b) => b.addEventListener("click", () => playDemo(b.dataset.demo)));
+  document.querySelectorAll(".term-tab").forEach((b) =>
+    b.addEventListener("click", () => {
+      paused = false;
+      playDemo(b.dataset.demo);
+    })
+  );
   const replayBtn = document.getElementById("replay-demo");
-  if (replayBtn) replayBtn.addEventListener("click", () => playDemo(activeDemo));
+  if (replayBtn) {
+    replayBtn.addEventListener("click", () => {
+      paused = false;
+      playDemo(activeDemo);
+    });
+  }
+  if (termWindow) {
+    termWindow.addEventListener("mouseenter", () => {
+      paused = true;
+      if (autoTimer) clearTimeout(autoTimer);
+    });
+    termWindow.addEventListener("mouseleave", () => {
+      paused = false;
+      scheduleNext();
+    });
+  }
   playDemo("report");
 
   // 2b. Story Demo Video Chapter Seek Pills
