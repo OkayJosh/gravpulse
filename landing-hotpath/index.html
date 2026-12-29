@@ -4,13 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>Hotpath — Stop paying AI agents to repeat yesterday's work.</title>
-  <meta name="description" content="Your coding agents burn tokens re-deriving the same scripts and loading unused MCP tools and skills on every prompt. Hotpath compiles repeated commands into tested skills and trims dead weight locally." />
+  <title>Hotpath — Your agent does the job once. Hotpath runs it every day after.</title>
+  <meta name="description" content="Your agent figures out a workflow once. Hotpath compiles it into a tested local job, runs it every day after for $0 and 0 tokens, escalates to the agent only on drift, and prunes dead MCP/skill weight." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Hotpath" />
   <meta property="og:url" content="https://hotpath.etentlabs.com/" />
-  <meta property="og:title" content="Hotpath — Stop paying AI agents to repeat yesterday's work." />
-  <meta property="og:description" content="Stop paying coding agents to rewrite the same scripts and haul unused MCP tools into every prompt. Turn repeated work into tested skills and reclaim thousands of tokens locally." />
+  <meta property="og:title" content="Hotpath — Your agent does the job once. Hotpath runs it every day after." />
+  <meta property="og:description" content="Compile working agent sessions into tested zero-token jobs, schedule them natively with no daemon, escalate to your agent only when something breaks, and prune unused MCP/skill weight locally." />
   <meta property="og:image" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
   <meta property="og:image:secure_url" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -18,8 +18,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Hotpath — Local-first AI agent skill compiler and context-window pruner by Etentlabs" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Hotpath — Your agent solves it once. Hotpath turns it into a skill." />
-  <meta name="twitter:description" content="Compile repeated AI agent scripts into tested skills, prune dead MCP schemas and unused skills, and switch skill profiles locally." />
+  <meta name="twitter:title" content="Hotpath — Your agent does the job once. Hotpath runs it every day after." />
+  <meta name="twitter:description" content="Capture a working agent session into a tested zero-token job, schedule it locally with no daemon, repair only on drift, and prune dead MCP/skill weight." />
   <meta name="twitter:image" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
   <meta name="twitter:image:alt" content="Hotpath — Local-first AI agent skill compiler and context-window pruner by Etentlabs" />
   <meta name="robots" content="index, follow" />
@@ -57,9 +57,9 @@
     <section class="hero">
       <canvas id="dot-plane" aria-hidden="true"></canvas>
       <div class="container hero-inner">
-        <h1>Your agents burn tokens repeating yesterday's work.</h1>
+        <h1>Your agent does the job once. Hotpath runs it every day after.</h1>
         <p class="hero-sub">
-          Every week your coding agents re-derive the same scripts from scratch—and haul 20+ unused MCP tools and skills into every single prompt. Hotpath turns repeated commands into one-command skills and strips dead weight from your context window, 100% locally.
+          Stop paying coding agents to repeat yesterday's work—and stop hauling 20+ unused MCP tools into every prompt. Hotpath captures a working agent session into a tested local job, runs it every day after for <strong>$0 and 0 tokens</strong>, and only wakes your agent if something breaks.
         </p>
 
         <div class="hero-actions">
@@ -73,10 +73,10 @@
           <div class="term-top">
             <div class="term-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
             <div class="term-tabs" role="tablist">
-              <button type="button" class="term-tab active" data-demo="report">report</button>
-              <button type="button" class="term-tab" data-demo="promote">promote</button>
+              <button type="button" class="term-tab active" data-demo="capture">capture</button>
+              <button type="button" class="term-tab" data-demo="run">run</button>
+              <button type="button" class="term-tab" data-demo="repair">repair</button>
               <button type="button" class="term-tab" data-demo="prune">prune</button>
-              <button type="button" class="term-tab" data-demo="profile">profile</button>
             </div>
             <span class="term-path">~/projects/gravpulse · zsh</span>
           </div>
@@ -166,22 +166,22 @@
 
         <div class="steps-grid">
           <div class="step-card">
-            <span class="step-num">01 · CATCH THE WASTE</span>
-            <h3>See what your agents keep rewriting</h3>
-            <p>Scans local Antigravity, Claude Code, Codex, and MCP logs to show which ad-hoc scripts fail and repeat—and which installed tools burn prompt tokens with zero calls.</p>
-            <div class="step-code">$ hotpath report --web</div>
+            <span class="step-num">01 · DO IT ONCE &amp; CAPTURE</span>
+            <h3>Compile a working session into a tested job</h3>
+            <p>Let your agent figure out the workflow once—then capture the redacted steps, smoke test, and baseline cost into a versioned <span class="mono">.hotpath/skills/</span> bundle.</p>
+            <div class="step-code">$ hotpath capture --last-session --name ci-triage --test</div>
           </div>
           <div class="step-card">
-            <span class="step-num">02 · LOCK IT IN</span>
-            <h3>Turn working fixes into tested skills</h3>
-            <p>Instead of paying the model to rediscover the same flags tomorrow, compile the pattern into a versioned <span class="mono">.hotpath/skills/</span> bundle with smoke tests synced across every harness.</p>
-            <div class="step-code">$ hotpath promote cluster-01 --test</div>
+            <span class="step-num">02 · RUN EVERY DAY ($0.00)</span>
+            <h3>Execute &amp; schedule with zero LLM tokens</h3>
+            <p>Run directly or install a native OS timer (zero daemon). Every run logs avoided spend and tokens to <span class="mono">~/.hotpath/telemetry.db</span> and shows up in GravPulse Desktop.</p>
+            <div class="step-code">$ hotpath schedule ci-triage --cron "0 9 * * 1-5"</div>
           </div>
           <div class="step-card">
-            <span class="step-num">03 · CUT CONTEXT BLOAT</span>
-            <h3>Unload tools your agents never touch</h3>
-            <p>Defers unused MCP schemas with <span class="mono">defer_loading: true</span>, reversibly parks 0-call skills into <span class="mono">~/.hotpath/skill-library/</span>, and switches task-specific skill profiles on demand.</p>
-            <div class="step-code">$ hotpath archive unused &amp;&amp; hotpath profile apply demo</div>
+            <span class="step-num">03 · ESCALATE ON DRIFT &amp; PRUNE</span>
+            <h3>Wake the agent only when something breaks</h3>
+            <p>If an upstream API changes, <span class="mono">hotpath repair</span> hands your agent only the failing diff—and <span class="mono">hotpath prune</span> strips dead MCP tools and idle skills from your prompts.</p>
+            <div class="step-code">$ hotpath repair ci-triage &amp;&amp; hotpath prune --apply</div>
           </div>
         </div>
       </div>
@@ -340,7 +340,7 @@
         <div class="faq-list">
           <div class="faq-item">
             <h3>Does Hotpath send my code or secrets to the cloud?</h3>
-            <p>Never. Hotpath v0.1 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
+            <p>Never. Hotpath v0.2 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
           </div>
           <div class="faq-item">
             <h3>Does pruning delete my MCP servers or SKILL.md files?</h3>
@@ -348,7 +348,7 @@
           </div>
           <div class="faq-item">
             <h3>How does Hotpath relate to GravPulse?</h3>
-            <p>Both share the <span class="mono">gravpulse-core</span> Rust telemetry engine. GravPulse Desktop stays 100% read-only for visual concentric ring &amp; hot-path discovery; Hotpath CLI handles skill compilation, pruning, and profiles.</p>
+            <p>Both share the <span class="mono">gravpulse-core</span> Rust telemetry engine. GravPulse Desktop visualizes your token rings, graduated zero-token jobs, streaks, and dollars saved; Hotpath CLI handles capture, zero-token execution, scheduling, repair, and pruning.</p>
           </div>
           <div class="faq-item">
             <h3>Do I have to rewrite my agent or switch IDEs?</h3>
@@ -380,6 +380,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

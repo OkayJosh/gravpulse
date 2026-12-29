@@ -91,56 +91,76 @@
 
   // 2. Interactive Hero Terminal + Step-Trace Inspector
   const demos = {
-    report: {
-      title: "report · 14d",
-      status: "● 100% local",
-      statusWarn: false,
-      note: "Local SQLite WAL cache · 12,493 invocations scanned in 0.72s",
-      lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath report --days 14</span>',
-        '<span class="t-dim">HOTPATH REPORT · gravpulse · 14d window · 100% local</span>',
-        ' ',
-        '<span class="t-dim">CLUSTER      SCRIPT SLUG               RUNS   RETRY    COST</span>',
-        '<span class="t-prompt">cluster-01</span>   pg-migration-check         42×    <span class="t-warn">31%</span>   $18.40',
-        '<span class="t-prompt">cluster-02</span>   docker-compose-reset       27×    11%   $11.20',
-        '<span class="t-prompt">cluster-03</span>   parse-ci-flake-logs        19×    <span class="t-err">42%</span>    $8.90',
-        ' ',
-        '<span class="t-ok">✓ 18 unused MCP tools &amp; skills · Reclaimable: -15,143 tok/turn (-$45.43/mo)</span>',
-      ],
-      steps: [
-        { label: "scan local logs", badge: "12,493 calls", cls: "cyan" },
-        { label: "simhash clusters", badge: "3 hot paths", cls: "violet" },
-        { label: "audit MCP + skills", badge: "18 unused", cls: "amber" },
-        { label: "ready to promote", badge: "-$45.43/mo", cls: "emerald" },
-      ],
-    },
-    promote: {
-      title: "promote · cluster-01",
+    capture: {
+      title: "capture · day 1",
       status: "● tests pass",
       statusWarn: false,
-      note: "Compiles repeated ad-hoc commands into a versioned Git-reviewable skill bundle",
+      note: "Your agent figures it out once · Hotpath compiles a tested bundle + baseline cost",
       lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath promote cluster-01 --test</span>',
-        '<span class="t-dim">Inspecting 5 redacted runs of cluster-01 (pg-migration-check)...</span>',
-        'Extracted parameters: <span class="t-prompt">$DATABASE_URL</span>, <span class="t-prompt">--schema</span>',
-        '<span class="t-ok">+</span> .hotpath/skills/pg-migration-check/SKILL.md',
-        '<span class="t-ok">+</span> .hotpath/skills/pg-migration-check/run.sh',
-        '<span class="t-ok">+</span> .hotpath/skills/pg-migration-check/test.sh',
-        '<span class="t-ok">✓ bash -n syntax check passed</span>',
-        '<span class="t-ok">✓ smoke test fixture passed (3/3 assertions)</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath capture --last-session --name ci-triage --test</span>',
+        '<span class="t-ok">✓</span> Captured 3 step(s) from Claude Code session <span class="t-dim">sess-ci-01</span>',
+        '<span class="t-ok">✓</span> Created <span class="t-cmd">.hotpath/skills/ci-triage/{SKILL.md,run.sh,test.sh,manifest.json}</span>',
+        '<span class="t-ok">✓</span> Baseline agent cost recorded: <span class="t-warn">$0.42 / run</span> (38,200 tokens)',
+        '<span class="t-ok">✓</span> bash -n syntax check &amp; smoke test passed',
+        ' ',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath schedule ci-triage --cron "0 9 * * 1-5"</span>',
+        '<span class="t-ok">✓</span> Scheduled ci-triage (Mon–Fri 09:00) via native OS timer · <span class="t-prompt">$0.00 / run</span>',
       ],
       steps: [
-        { label: "extract params", badge: "2 vars", cls: "cyan" },
-        { label: "write SKILL.md", badge: "v1.0.0", cls: "violet" },
-        { label: "run smoke test", badge: "3/3 pass", cls: "emerald" },
-        { label: "sync harnesses", badge: "3 targets", cls: "emerald" },
+        { label: "extract session", badge: "3 steps", cls: "cyan" },
+        { label: "redact secrets", badge: "0 leaks", cls: "violet" },
+        { label: "smoke test", badge: "pass", cls: "emerald" },
+        { label: "native OS timer", badge: "09:00 M–F", cls: "emerald" },
+      ],
+    },
+    run: {
+      title: "run · days 2–13",
+      status: "● 0 tokens",
+      statusWarn: false,
+      note: "Executes deterministically with zero LLM calls and logs avoided spend to GravPulse",
+      lines: [
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run ci-triage</span>',
+        '<span class="t-dim">Posted morning CI &amp; PR digest (2 failing checks, 1 stale PR)</span>',
+        '<span class="t-ok">✓</span> ci-triage completed in 0.82s · <span class="t-prompt">0 tokens · $0.00</span> <span class="t-dim">(saved ~$0.42 · 38,200 tok)</span>',
+        ' ',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath report --days 14</span>',
+        '<span class="t-dim">RUNNING ON HOTPATH (0-TOKEN JOBS) · 12 runs · $5.04 saved</span>',
+        '<span class="t-prompt">ci-triage</span>          <span class="t-ok">● healthy</span>   Mon–Fri 09:00    12×   <span class="t-ok">$5.04</span>',
+      ],
+      steps: [
+        { label: "run.sh locally", badge: "0.82s", cls: "cyan" },
+        { label: "LLM calls", badge: "0 tokens", cls: "emerald" },
+        { label: "update streak", badge: "12× pass", cls: "violet" },
+        { label: "GravPulse ROI", badge: "$5.04 saved", cls: "emerald" },
+      ],
+    },
+    repair: {
+      title: "repair · day 14 drift",
+      status: "● escalate once",
+      statusWarn: true,
+      note: "Wakes the agent only when an API or schema changes, then returns to $0.00 runs",
+      lines: [
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run ci-triage</span>',
+        '<span class="t-err">✗</span> ci-triage failed (exit 5) — marked <span class="t-warn">needs_repair</span>',
+        '<span class="t-dim">jq: error: Cannot iterate over null (upstream field renamed)</span>',
+        ' ',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair ci-triage</span>',
+        '<span class="t-dim">→ Emitted redacted repair prompt (run.sh + test.sh + stderr diff)</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair ci-triage --resume</span>',
+        '<span class="t-ok">✓</span> Smoke test passed — ci-triage is back to <span class="t-ok">healthy</span> ($0.00 runs resumed)',
+      ],
+      steps: [
+        { label: "catch drift", badge: "exit 5", cls: "amber" },
+        { label: "redact stderr", badge: "safe diff", cls: "cyan" },
+        { label: "agent patches", badge: "1 line", cls: "violet" },
+        { label: "resume $0 runs", badge: "healthy", cls: "emerald" },
       ],
     },
     prune: {
       title: "prune · 30d",
       status: "● -13.6k tok",
       statusWarn: true,
-      note: "Non-destructive: writes .bak backup and sets defer_loading: true on unused MCP servers",
+      note: "Non-destructive: writes .bak backup, sets defer_loading: true, and parks unused skills",
       lines: [
         '<span class="t-prompt">$</span> <span class="t-cmd">hotpath prune --days 30 --dry-run</span>',
         '<span class="t-dim">41 installed tools, skills &amp; rule files audited</span>',
@@ -158,32 +178,10 @@
         { label: "defer_loading", badge: "-13.6k tok", cls: "emerald" },
       ],
     },
-    profile: {
-      title: "profile · writing",
-      status: "● exclusive",
-      statusWarn: false,
-      note: "Parks unused skills in ~/.hotpath/skill-library/ (0 tok/turn) and restores anytime",
-      lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath archive unused</span>',
-        '<span class="t-ok">✓</span> Parked 11 unused skills → ~/.hotpath/skill-library/ (-2,860 tok/turn)',
-        ' ',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath profile apply writing --exclusive</span>',
-        '<span class="t-ok">✓</span> Activated: personal-writing-voice, ai-detector-eval',
-        '<span class="t-dim">○ Parked 12 other global skills (0 tok/turn, reversible)</span>',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath use cua-driver --repo</span>',
-        '<span class="t-ok">✓</span> Linked cua-driver into current repo only',
-      ],
-      steps: [
-        { label: "archive unused", badge: "11 parked", cls: "cyan" },
-        { label: "apply profile", badge: "writing", cls: "violet" },
-        { label: "repo-only skill", badge: "cua-driver", cls: "emerald" },
-        { label: "global prompt", badge: "lean", cls: "emerald" },
-      ],
-    },
   };
 
-  const demoOrder = ["report", "promote", "prune", "profile"];
-  let activeDemo = "report";
+  const demoOrder = ["capture", "run", "repair", "prune"];
+  let activeDemo = "capture";
   let autoTimer = null;
   let paused = false;
   const termWindow = document.querySelector(".term-window");
