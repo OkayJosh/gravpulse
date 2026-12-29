@@ -49,6 +49,7 @@ export function InsightDrawer({
 }: InsightDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>("projects");
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [hotPathDays, setHotPathDays] = useState<number>(14);
   const [hotPathReport, setHotPathReport] = useState<HotPathReport | null>(null);
   const [hotPathLoading, setHotPathLoading] = useState(false);
   const [selectedCluster, setSelectedCluster] = useState<HotPathCluster | null>(null);
@@ -56,13 +57,24 @@ export function InsightDrawer({
   const maxProjectTokens = snapshot.projects[0]?.totalTokens ?? 0;
 
   useEffect(() => {
-    if (tab !== "hotpaths" || hotPathReport) return;
+    if (tab !== "hotpaths") return;
     let cancelled = false;
     setHotPathLoading(true);
     defaultTelemetryGateway
-      .fetchHotPathReport(14)
-      .then((res) => {
-        if (!cancelled) setHotPathReport(res);
+      .fetchHotPathReport(hotPathDays)
+      .then(async (res) => {
+        if (cancelled) return;
+        // If the default 14d window has no repeated clusters, auto-expand to 365d so
+        // historical local logs surface immediately on first open.
+        if (hotPathDays === 14 && res.hot_paths.length === 0 && res.total_tool_invocations === 0) {
+          const allRes = await defaultTelemetryGateway.fetchHotPathReport(365);
+          if (!cancelled) {
+            setHotPathDays(365);
+            setHotPathReport(allRes);
+          }
+          return;
+        }
+        setHotPathReport(res);
       })
       .finally(() => {
         if (!cancelled) setHotPathLoading(false);
@@ -70,7 +82,7 @@ export function InsightDrawer({
     return () => {
       cancelled = true;
     };
-  }, [tab, hotPathReport]);
+  }, [tab, hotPathDays]);
 
   const copyCommand = (cmd: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -90,8 +102,8 @@ export function InsightDrawer({
       className="flex h-full w-full flex-col border-l border-white/[0.06] bg-[#0a0e18]/75 px-7 pt-12 pb-6 backdrop-blur-xl lg:w-[410px] lg:shrink-0"
     >
       {/* Top tab bar */}
-      <div className="flex items-center justify-between border-b border-white/[0.06]">
-        <nav className="flex items-center gap-5" aria-label="Insight tabs">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06]">
+        <nav className="flex items-center gap-4" aria-label="Insight tabs">
           {(
             [
               ["projects", "Projects"],
@@ -107,7 +119,7 @@ export function InsightDrawer({
                 type="button"
                 data-testid={`drawer-tab-${key}`}
                 onClick={() => setTab(key)}
-                className={`relative pb-3 text-[13px] font-medium tracking-wide transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 ${
+                className={`relative whitespace-nowrap pb-3 text-[12px] font-medium tracking-wide transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/60 ${
                   active
                     ? "text-white"
                     : "text-slate-400 hover:text-slate-200"
@@ -316,8 +328,13 @@ export function InsightDrawer({
           <HotPathsPanel
             report={hotPathReport}
             loading={hotPathLoading}
+            windowDays={hotPathDays}
             selectedCluster={selectedCluster}
             copiedCmd={copiedCmd}
+            onChangeWindowDays={(days) => {
+              setSelectedCluster(null);
+              setHotPathDays(days);
+            }}
             onSelectCluster={setSelectedCluster}
             onCopyCommand={copyCommand}
           />
@@ -338,15 +355,19 @@ function providerSlugFromLabel(label: string): ProviderSlug {
 function HotPathsPanel({
   report,
   loading,
+  windowDays,
   selectedCluster,
   copiedCmd,
+  onChangeWindowDays,
   onSelectCluster,
   onCopyCommand,
 }: {
   report: HotPathReport | null;
   loading: boolean;
+  windowDays: number;
   selectedCluster: HotPathCluster | null;
   copiedCmd: string | null;
+  onChangeWindowDays: (days: number) => void;
   onSelectCluster: (cluster: HotPathCluster | null) => void;
   onCopyCommand: (cmd: string) => void;
 }) {
@@ -494,9 +515,33 @@ function HotPathsPanel({
   return (
     <div data-testid="drawer-panel-hotpaths" className="space-y-6">
       <section className="space-y-3">
-        <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
-          Top Repeated Scripts ({report.window_days}d)
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+            Top Repeated Scripts
+          </h2>
+          <div className="mono flex items-center rounded border border-white/[0.08] bg-white/[0.02] p-0.5 text-[9px]">
+            {(
+              [
+                [14, "14d"],
+                [30, "30d"],
+                [365, "All"],
+              ] as const
+            ).map(([d, label]) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onChangeWindowDays(d)}
+                className={`rounded px-1.5 py-0.5 transition ${
+                  windowDays === d
+                    ? "bg-cyan-400/20 text-cyan-200"
+                    : "text-slate-500 hover:text-slate-300"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {report.hot_paths.length === 0 ? (
           <p className="mono text-[11px] text-slate-500">
