@@ -1,5 +1,6 @@
 mod promote;
 mod prune;
+mod skills;
 mod sync;
 mod web;
 mod wrap;
@@ -38,7 +39,12 @@ fn print_help() {
     println!("  promote   Compile a recurring cluster into .hotpath/skills/<slug>/ bundle");
     println!("  sync      Project .hotpath/skills/ across .claude/skills, .cursor/skills, .agents/skills");
     println!("  prune     Audit unused MCP tools/skills (--dry-run or --apply to defer_loading)");
-    println!("  wrap      Transparent stdio JSON-RPC MCP proxy (`hotpath wrap --name srv -- <cmd>`)\n");
+    println!("  wrap      Transparent stdio JSON-RPC MCP proxy (`hotpath wrap --name srv -- <cmd>`)");
+    println!("  archive   Move a skill (or `unused`) to ~/.hotpath/skill-library/ (0 tok/turn, reversible)");
+    println!("  use       Activate a library skill globally or in current repo (`--repo`)");
+    println!("  unuse     Deactivate a skill from current repo (`--repo`) or global skills/");
+    println!("  library   List archived & active skills in ~/.hotpath/skill-library/");
+    println!("  profile   Manage named skill profiles (`create|list|apply|delete`)\n");
     println!("OPTIONS:");
     println!("  --days <N>         Lookback window in days (default: 14 for report, 30 for prune)");
     println!("  --min-runs <N>     Minimum invocations to surface a hot path (default: 2)");
@@ -420,6 +426,289 @@ fn cmd_wrap(args: &[String]) -> ExitCode {
     }
 }
 
+fn cmd_archive(args: &[String]) -> ExitCode {
+    let Some(target) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath archive <skill-slug|unused> [--days 30] [--dry-run]");
+        return ExitCode::FAILURE;
+    };
+    let dry_run = has_flag(args, "--dry-run");
+    let days = parse_u32_flag(args, "--days", 30);
+    let Ok(roots) = skills::SkillRoots::default_local() else {
+        eprintln!("{RED}Unable to resolve local skill directories.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    let slugs: Vec<String> = if target.eq_ignore_ascii_case("unused") {
+        let cwd = env::current_dir().ok();
+        let extracted = load_cached_invocations();
+        let report = build_hotpath_report(
+            &extracted.invocations,
+            extracted.redacted_secrets,
+            days,
+            2,
+            cwd.as_deref(),
+        );
+        report
+            .installed_tools
+            .into_iter()
+            .filter(|t| t.policy == ToolPolicy::Prune && t.server_name == "local-skill")
+            .map(|t| {
+                t.tool_name
+                    .strip_prefix("skill:")
+                    .unwrap_or(&t.tool_name)
+                    .to_string()
+            })
+            .collect()
+    } else {
+        vec![target.clone()]
+    };
+
+    if slugs.is_empty() {
+        println!("{DIM}No matching skills to archive.{RESET}");
+        return ExitCode::SUCCESS;
+    }
+
+    let mut total = 0usize;
+    for slug in slugs {
+        match skills::archive_skill(&roots, &slug, dry_run) {
+            Ok(paths) if !paths.is_empty() => {
+                total += 1;
+                let verb = if dry_run { "Would park" } else { "Parked" };
+                println!(
+                    "  {GREEN}✓{RESET} {verb} {BOLD}{slug}{RESET} → ~/.hotpath/skill-library/{slug}  {DIM}({} active path(s)){RESET}",
+                    paths.len()
+                );
+            }
+            Ok(_) => {
+                if !target.eq_ignore_ascii_case("unused") {
+                    println!("{DIM}Skill `{slug}` is not active in global skills directories.{RESET}");
+                }
+            }
+            Err(e) => {
+                eprintln!("{RED}Archive `{slug}` failed:{RESET} {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if dry_run {
+        println!(
+            "\n{DIM}Dry run: {total} skill(s) would move to ~/.hotpath/skill-library/ (-{} tok/turn). Re-run without --dry-run to apply.{RESET}",
+            total * 260
+        );
+    } else {
+        println!(
+            "\n{GREEN}Archived {total} skill(s) (-{} tok/turn). Restore anytime with:{RESET} {CYAN}hotpath use <slug>{RESET}",
+            total * 260
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_use(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath use <skill-slug> [--repo] [--targets antigravity,claude,cursor,agents]");
+        return ExitCode::FAILURE;
+    };
+    let in_repo = has_flag(args, "--repo");
+    let explicit_targets: Option<Vec<String>> = parse_str_flag(args, "--targets").map(|raw| {
+        raw.split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    });
+    let Ok(roots) = skills::SkillRoots::default_local() else {
+        eprintln!("{RED}Unable to resolve local skill directories.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let repo_root = if in_repo {
+        env::current_dir().ok()
+    } else {
+        None
+    };
+
+    match skills::use_skill(
+        &roots,
+        slug,
+        repo_root.as_deref(),
+        explicit_targets.as_deref(),
+    ) {
+        Ok(links) => {
+            println!("Activated {BOLD}{slug}{RESET}:");
+            for p in links {
+                println!("  {GREEN}✓{RESET} {}", p.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{RED}Use failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_unuse(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath unuse <skill-slug> [--repo]");
+        return ExitCode::FAILURE;
+    };
+    let in_repo = has_flag(args, "--repo");
+    let Ok(roots) = skills::SkillRoots::default_local() else {
+        eprintln!("{RED}Unable to resolve local skill directories.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let repo_root = if in_repo {
+        env::current_dir().ok()
+    } else {
+        None
+    };
+
+    match skills::unuse_skill(&roots, slug, repo_root.as_deref()) {
+        Ok(removed) if removed.is_empty() => {
+            println!("{DIM}Skill `{slug}` was not active in target scope.{RESET}");
+            ExitCode::SUCCESS
+        }
+        Ok(removed) => {
+            println!("Deactivated {BOLD}{slug}{RESET} ({} path(s)):", removed.len());
+            for p in removed {
+                println!("  {GREEN}✓{RESET} {}", p.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{RED}Unuse failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_library() -> ExitCode {
+    let Ok(roots) = skills::SkillRoots::default_local() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/skill-library.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let items = skills::list_library(&roots);
+    if items.is_empty() {
+        println!("{DIM}Skill library (~/.hotpath/skill-library/) is empty. Run `hotpath archive unused --dry-run` to preview parking unused skills.{RESET}");
+        return ExitCode::SUCCESS;
+    }
+    println!("\n{BOLD}HOTPATH SKILL LIBRARY{RESET}  ·  ~/.hotpath/skill-library/\n");
+    for (slug, active, harnesses) in items {
+        if active {
+            println!(
+                "  {GREEN}● active{RESET}   {:<30} {DIM}({}){RESET}",
+                slug,
+                harnesses.join(", ")
+            );
+        } else {
+            println!("  {DIM}○ parked{RESET}   {:<30} {DIM}(0 tok/turn){RESET}", slug);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_profile(args: &[String]) -> ExitCode {
+    let Ok(roots) = skills::SkillRoots::default_local() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let sub = args.first().map(String::as_str).unwrap_or("list");
+    match sub {
+        "list" => {
+            let store = skills::load_profiles(&roots);
+            if store.profiles.is_empty() {
+                println!("{DIM}No profiles saved yet. Create one with:{RESET} {CYAN}hotpath profile create writing personal-writing-voice ai-detector-eval{RESET}");
+                return ExitCode::SUCCESS;
+            }
+            println!("\n{BOLD}HOTPATH SKILL PROFILES{RESET}  ·  ~/.hotpath/profiles.json\n");
+            for (name, list) in store.profiles {
+                println!("  {CYAN}{:<16}{RESET} {}", name, list.join(", "));
+            }
+            ExitCode::SUCCESS
+        }
+        "create" => {
+            let Some(name) = args.get(1) else {
+                eprintln!("{RED}Usage:{RESET} hotpath profile create <name> <skill1> [skill2 ...]");
+                return ExitCode::FAILURE;
+            };
+            let list: Vec<String> = args
+                .iter()
+                .skip(2)
+                .filter(|a| !a.starts_with('-'))
+                .cloned()
+                .collect();
+            if list.is_empty() {
+                eprintln!("{RED}Provide at least one skill slug.{RESET}");
+                return ExitCode::FAILURE;
+            }
+            let mut store = skills::load_profiles(&roots);
+            store.profiles.insert(name.clone(), list.clone());
+            if let Err(e) = skills::save_profiles(&roots, &store) {
+                eprintln!("{RED}Save profile failed:{RESET} {e}");
+                return ExitCode::FAILURE;
+            }
+            println!(
+                "{GREEN}✓{RESET} Saved profile {CYAN}{name}{RESET} ({} skills): {}",
+                list.len(),
+                list.join(", ")
+            );
+            ExitCode::SUCCESS
+        }
+        "apply" => {
+            let Some(name) = args.get(1) else {
+                eprintln!("{RED}Usage:{RESET} hotpath profile apply <name> [--repo] [--exclusive]");
+                return ExitCode::FAILURE;
+            };
+            let in_repo = has_flag(args, "--repo");
+            let exclusive = has_flag(args, "--exclusive");
+            let repo_root = if in_repo {
+                env::current_dir().ok()
+            } else {
+                None
+            };
+            match skills::apply_profile(&roots, name, repo_root.as_deref(), exclusive) {
+                Ok((activated, parked)) => {
+                    println!(
+                        "{GREEN}✓{RESET} Applied profile {CYAN}{name}{RESET}: activated {} skill(s){}",
+                        activated.len(),
+                        if parked.is_empty() {
+                            String::new()
+                        } else {
+                            format!(", parked {} other global skill(s)", parked.len())
+                        }
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{RED}Apply profile failed:{RESET} {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "delete" => {
+            let Some(name) = args.get(1) else {
+                eprintln!("{RED}Usage:{RESET} hotpath profile delete <name>");
+                return ExitCode::FAILURE;
+            };
+            let mut store = skills::load_profiles(&roots);
+            if store.profiles.remove(name).is_none() {
+                println!("{DIM}Profile `{name}` not found.{RESET}");
+                return ExitCode::SUCCESS;
+            }
+            if let Err(e) = skills::save_profiles(&roots, &store) {
+                eprintln!("{RED}Delete profile failed:{RESET} {e}");
+                return ExitCode::FAILURE;
+            }
+            println!("{GREEN}✓{RESET} Deleted profile {CYAN}{name}{RESET}");
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!("{RED}Unknown profile subcommand:{RESET} {other} (use create|list|apply|delete)");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || has_flag(&args, "-h") || has_flag(&args, "--help") {
@@ -438,6 +727,11 @@ fn main() -> ExitCode {
         "sync" => cmd_sync(&args[1..]),
         "prune" => cmd_prune(&args[1..]),
         "wrap" => cmd_wrap(&args[1..]),
+        "archive" => cmd_archive(&args[1..]),
+        "use" => cmd_use(&args[1..]),
+        "unuse" => cmd_unuse(&args[1..]),
+        "library" => cmd_library(),
+        "profile" => cmd_profile(&args[1..]),
         other => {
             eprintln!("{RED}Unknown command:{RESET} {other}\n");
             print_help();
