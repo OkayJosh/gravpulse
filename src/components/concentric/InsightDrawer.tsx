@@ -639,7 +639,7 @@ function HotPathsPanel({
           </button>
         </div>
         <p className="mono text-center text-[10px] text-slate-500">
-          Read-only · Local telemetry ({report.total_redacted_secrets} secrets redacted)
+          Read-only · Local telemetry
         </p>
       </section>
     </div>

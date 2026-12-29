@@ -48,7 +48,6 @@ const WEB_HTML: &str = r#"<!DOCTYPE html>
 <body>
   <header>
     <div class="brand"><span class="dot"></span><span>Hotpath</span><span id="win-pill" class="pill mono">14d</span></div>
-    <div id="sec-pill" class="pill ok mono">● Local-Only · 0 Secrets</div>
   </header>
   <div class="layout">
     <aside>
@@ -77,7 +76,6 @@ function showTab(t){
 }
 fetch('/api/report').then(r=>r.json()).then(d=>{
   document.getElementById('win-pill').textContent = d.window_days + 'd';
-  document.getElementById('sec-pill').textContent = '● Local-Only · ' + d.total_redacted_secrets + ' Secrets Redacted';
   document.getElementById('cnt-hot').textContent = d.hot_paths.length;
   document.getElementById('cnt-dead').textContent = d.dead_tool_count;
   document.getElementById('k-runs').textContent = d.total_tool_invocations.toLocaleString();
