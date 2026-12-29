@@ -228,31 +228,31 @@
   // 3. Product Showcase Tabs
   const shots = {
     cli: {
-      src: "./assets/cli-init-report.jpg",
+      src: "./assets/cli-init-report.jpg?v=2",
       alt: "Hotpath CLI Init and Report TUI",
       desc: "Backfills local agent logs in seconds, clusters repeated scripts, and quantifies dead-weight MCP/skill token tax.",
       cmd: "$ hotpath report --days 14",
     },
     promote: {
-      src: "./assets/web-skill-promotion.jpg",
+      src: "./assets/web-skill-promotion.jpg?v=2",
       alt: "Hotpath Skill Promotion and Sync",
       desc: "Inspect generated SKILL.md, parameterized run.sh, smoke test results, and cross-harness sync targets before writing.",
       cmd: "$ hotpath promote cluster-01 --test",
     },
     prune: {
-      src: "./assets/web-context-pruner.jpg",
+      src: "./assets/web-context-pruner.jpg?v=2",
       alt: "Hotpath Context-Window Pruner",
       desc: "Audit every MCP server, local skill, and rule file by 30-day call count and per-turn token tax.",
       cmd: "$ hotpath prune --days 30 --dry-run",
     },
     sync: {
-      src: "./assets/web-harness-sync.jpg",
+      src: "./assets/web-harness-sync.jpg?v=2",
       alt: "Hotpath Cross-Harness Skill Sync",
       desc: "Keep promoted skill bundles synchronized across Claude Code, Cursor, Codex CLI, and Antigravity.",
       cmd: "$ hotpath sync --targets claude,cursor,agents",
     },
     gravpulse: {
-      src: "./assets/gravpulse-drawer.jpg",
+      src: "./assets/gravpulse-drawer.jpg?v=2",
       alt: "GravPulse v0.3 Hot Paths Drawer",
       desc: "Read-only Hot Paths discovery built into GravPulse Desktop alongside your live concentric token rings.",
       cmd: "GravPulse Desktop v0.3 (Read-Only)",
