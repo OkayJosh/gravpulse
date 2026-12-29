@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -42,9 +42,12 @@ fn extract_shell_payload(tool_name: &str, input: &Value) -> String {
         .get("command")
         .or_else(|| input.get("cmd"))
         .or_else(|| input.get("CommandLine"))
+        .or_else(|| input.get("Path"))
+        .or_else(|| input.get("file_path"))
+        .or_else(|| input.get("skill"))
         .and_then(Value::as_str)
     {
-        return cmd.to_string();
+        return cmd.trim_matches('"').to_string();
     }
     if let Some(arr) = input.get("command").and_then(Value::as_array) {
         let joined: Vec<&str> = arr.iter().filter_map(Value::as_str).collect();
@@ -310,9 +313,157 @@ pub fn extract_codex_file(path: &Path) -> ExtractionOutput {
     out
 }
 
-/// Extracts redacted tool invocations across all local Claude, Codex, and Grok logs.
+/// Collects Antigravity `transcript.jsonl` files under `~/.gemini/antigravity` and `~/.t3/userdata/providers/antigravity`.
+pub fn collect_antigravity_transcript_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let Some(home) = dirs::home_dir() else {
+        return files;
+    };
+    let roots = [
+        home.join(".gemini/antigravity/brain"),
+        home.join(".t3/userdata/providers/antigravity"),
+    ];
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        for path in collect_files_with_extension(&root, "jsonl") {
+            if path.file_name().and_then(|n| n.to_str()) == Some("transcript.jsonl") {
+                files.push(path);
+            }
+        }
+    }
+    files
+}
+
+/// Extracts redacted tool invocations from an Antigravity `transcript.jsonl` file.
+pub fn extract_antigravity_transcript_file(
+    path: &Path,
+    pricing: &PricingCatalog,
+) -> ExtractionOutput {
+    let mut out = ExtractionOutput::default();
+    let Ok(file) = File::open(path) else {
+        return out;
+    };
+    let reader = BufReader::new(file);
+    let session_id = path
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+        .and_then(|p| p.file_name())
+        .and_then(|s| s.to_str())
+        .unwrap_or("antigravity-session")
+        .to_string();
+
+    for line in reader.lines().map_while(Result::ok) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || !trimmed.contains("\"tool_calls\"") {
+            continue;
+        }
+        let Ok(obj) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let Some(tool_calls) = obj.get("tool_calls").and_then(Value::as_array) else {
+            continue;
+        };
+        if tool_calls.is_empty() {
+            continue;
+        }
+
+        let ts = obj
+            .get("created_at")
+            .and_then(Value::as_str)
+            .and_then(parse_rfc3339_utc);
+        let model_raw = obj
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or("gemini-4-neon");
+        let input_uncached = obj
+            .get("input_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let input_cached = obj
+            .get("cache_read_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let output_tokens = obj
+            .get("output_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+
+        let model_group = ModelId::new(model_raw).group();
+        let rate = PricingCalculator::resolve_current_rate(&model_group, pricing);
+        let turn_cost = rate
+            .compute(
+                TokenCount::new(input_uncached),
+                TokenCount::new(input_cached),
+                TokenCount::new(output_tokens),
+            )
+            .value();
+        let per_tool_cost = turn_cost / tool_calls.len() as f64;
+        let per_tool_tokens =
+            (input_uncached + input_cached + output_tokens) / tool_calls.len() as u64;
+
+        for tc in tool_calls {
+            let mut tool_name = tc
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string();
+            let args = tc.get("args").unwrap_or(&Value::Null);
+
+            // Normalize lazy MCP calls (`call_mcp_tool`) to `mcp:<server>.<tool>`
+            if tool_name == "call_mcp_tool" {
+                let srv = args
+                    .get("ServerName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("mcp")
+                    .trim_matches('"');
+                let tn = args
+                    .get("ToolName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("call")
+                    .trim_matches('"');
+                tool_name = format!("mcp__{srv}__{tn}");
+            }
+
+            let raw_payload = extract_shell_payload(&tool_name, args);
+            let redacted = redact_secrets(&raw_payload);
+            out.redacted_secrets += redacted.redacted_count;
+
+            let kind = if redacted.text.contains("/skills/") && redacted.text.contains("SKILL.md") {
+                ToolKind::Skill
+            } else {
+                classify_tool_kind(&tool_name)
+            };
+
+            out.invocations.push(ToolInvocation {
+                provider: Provider::Antigravity,
+                session_id: session_id.clone(),
+                project: None,
+                timestamp: ts,
+                tool_kind: kind,
+                tool_name,
+                payload_redacted: redacted.text,
+                is_error: false,
+                attributed_cost_usd: per_tool_cost,
+                estimated_tokens: per_tool_tokens,
+            });
+        }
+    }
+
+    out
+}
+
+/// Extracts redacted tool invocations across all local Claude, Codex, Antigravity, and Grok logs.
 pub fn extract_all_local_invocations(pricing: &PricingCatalog) -> ExtractionOutput {
     let mut combined = ExtractionOutput::default();
+
+    for file in collect_antigravity_transcript_files() {
+        let part = extract_antigravity_transcript_file(&file, pricing);
+        combined.redacted_secrets += part.redacted_secrets;
+        combined.invocations.extend(part.invocations);
+    }
 
     if let Ok(claude) = ClaudeJsonlRepository::default_local() {
         for file in collect_files_with_extension(claude.projects_dir(), "jsonl") {

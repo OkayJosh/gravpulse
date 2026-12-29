@@ -122,7 +122,7 @@ pub fn scan_installed_tools(
         );
     }
 
-    // Build usage lookup by normalized tool name / server prefix.
+    // Build usage lookup by normalized tool name, server prefix, and skill path reads.
     let mut usage_counts: HashMap<String, u64> = HashMap::new();
     for inv in invocations {
         let lower = inv.tool_name.to_ascii_lowercase();
@@ -132,6 +132,21 @@ pub fn scan_installed_tools(
             if let Some((srv, tool)) = rest.split_once("__") {
                 *usage_counts.entry(format!("mcp:{srv}")).or_insert(0) += 1;
                 *usage_counts.entry(format!("{srv}.{tool}")).or_insert(0) += 1;
+            }
+        }
+        // Detect skill usage when an agent reads `.../skills/<slug>/SKILL.md` or invokes `Skill(<slug>)`
+        let payload_lower = inv.payload_redacted.to_ascii_lowercase();
+        if let Some(idx) = payload_lower.find("/skills/") {
+            let after = &payload_lower[idx + "/skills/".len()..];
+            if let Some(slug) = after.split('/').next() {
+                if !slug.is_empty() {
+                    *usage_counts.entry(format!("skill:{slug}")).or_insert(0) += 1;
+                }
+            }
+        } else if lower == "skill" && !payload_lower.is_empty() {
+            let slug = payload_lower.split_whitespace().next().unwrap_or("");
+            if !slug.is_empty() {
+                *usage_counts.entry(format!("skill:{slug}")).or_insert(0) += 1;
             }
         }
     }

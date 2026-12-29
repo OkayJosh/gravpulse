@@ -9,7 +9,10 @@ use rusqlite::{params, Connection};
 use crate::domain::pricing::PricingCatalog;
 use crate::domain::value_objects::Provider;
 use crate::hotpath::entities::{ToolInvocation, ToolKind};
-use crate::hotpath::extractor::{extract_claude_file, extract_codex_file, ExtractionOutput};
+use crate::hotpath::extractor::{
+    collect_antigravity_transcript_files, extract_antigravity_transcript_file, extract_claude_file,
+    extract_codex_file, ExtractionOutput,
+};
 use crate::hotpath::manifest_scanner::default_hotpath_dir;
 use crate::infrastructure::claude_repository::ClaudeJsonlRepository;
 use crate::infrastructure::codex_repository::CodexJsonlRepository;
@@ -104,20 +107,30 @@ pub fn sync_and_load_local_invocations(
         }
     }
 
-    let mut targets: Vec<(PathBuf, bool)> = Vec::new(); // (path, is_claude)
+    #[derive(Clone, Copy)]
+    enum SourceKind {
+        Claude,
+        Codex,
+        Antigravity,
+    }
+
+    let mut targets: Vec<(PathBuf, SourceKind)> = Vec::new();
     if let Ok(claude) = ClaudeJsonlRepository::default_local() {
         for f in collect_files_with_extension(claude.projects_dir(), "jsonl") {
-            targets.push((f, true));
+            targets.push((f, SourceKind::Claude));
         }
     }
     if let Ok(codex) = CodexJsonlRepository::default_local() {
         for f in collect_files_with_extension(codex.sessions_dir(), "jsonl") {
-            targets.push((f, false));
+            targets.push((f, SourceKind::Codex));
         }
+    }
+    for f in collect_antigravity_transcript_files() {
+        targets.push((f, SourceKind::Antigravity));
     }
 
     let mut changed: Vec<(String, i64, i64, ExtractionOutput)> = Vec::new();
-    for (path, is_claude) in targets {
+    for (path, kind) in targets {
         let Some((mtime, size)) = file_sig(&path) else {
             continue;
         };
@@ -125,10 +138,10 @@ pub fn sync_and_load_local_invocations(
         if cached_files.get(&key) == Some(&(mtime, size)) {
             continue;
         }
-        let parsed = if is_claude {
-            extract_claude_file(&path, pricing)
-        } else {
-            extract_codex_file(&path)
+        let parsed = match kind {
+            SourceKind::Claude => extract_claude_file(&path, pricing),
+            SourceKind::Codex => extract_codex_file(&path),
+            SourceKind::Antigravity => extract_antigravity_transcript_file(&path, pricing),
         };
         changed.push((key, mtime, size, parsed));
     }
