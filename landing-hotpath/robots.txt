@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hotpath.etentlabs.com/sitemap.xml
