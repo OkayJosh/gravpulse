@@ -190,7 +190,7 @@ mod tests {
             sample_commands: vec!["echo ok".to_string()],
         };
 
-        let outcome = write_skill_bundle(tmp.path(), &cluster, None, true).unwrap();
+        let outcome = write_skill_bundle(tmp.path(), &cluster, None, cfg!(unix)).unwrap();
         assert_eq!(outcome.slug, "pg-migration-check");
         assert!(outcome.syntax_ok);
         assert!(outcome.smoke_ok);

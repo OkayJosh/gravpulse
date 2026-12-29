@@ -620,6 +620,7 @@ mod tests {
     use gravpulse_core::hotpath::store::load_graduated_job_summaries;
     use tempfile::TempDir;
 
+    #[cfg(unix)]
     #[test]
     fn capture_run_fail_and_repair_end_to_end() {
         let tmp = TempDir::new().unwrap();

@@ -456,32 +456,34 @@ pub fn load_graduated_job_summaries(db_path: &Path) -> Result<Vec<GraduatedJobSu
         )
         .map_err(|e| e.to_string())?;
 
-    let jobs: Vec<(
-        String,
-        String,
-        Option<String>,
-        Option<String>,
-        f64,
-        u64,
-        JobStatus,
-        Option<DateTime<Utc>>,
-        Option<i32>,
-        Option<String>,
-    )> = job_stmt
+    struct GraduatedJobRow {
+        slug: String,
+        bundle_dir: String,
+        schedule_cron: Option<String>,
+        schedule_label: Option<String>,
+        baseline_cost_usd: f64,
+        baseline_tokens: u64,
+        status: JobStatus,
+        last_run_at: Option<DateTime<Utc>>,
+        last_exit_code: Option<i32>,
+        last_error_excerpt: Option<String>,
+    }
+
+    let jobs: Vec<GraduatedJobRow> = job_stmt
         .query_map([], |r| {
             let status_raw: String = r.get(6)?;
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get::<_, i64>(5)?.max(0) as u64,
-                JobStatus::parse(&status_raw),
-                parse_rfc3339_utc(r.get(7)?),
-                r.get(8)?,
-                r.get(9)?,
-            ))
+            Ok(GraduatedJobRow {
+                slug: r.get(0)?,
+                bundle_dir: r.get(1)?,
+                schedule_cron: r.get(2)?,
+                schedule_label: r.get(3)?,
+                baseline_cost_usd: r.get(4)?,
+                baseline_tokens: r.get::<_, i64>(5)?.max(0) as u64,
+                status: JobStatus::parse(&status_raw),
+                last_run_at: parse_rfc3339_utc(r.get(7)?),
+                last_exit_code: r.get(8)?,
+                last_error_excerpt: r.get(9)?,
+            })
         })
         .map_err(|e| e.to_string())?
         .flatten()
@@ -497,7 +499,7 @@ pub fn load_graduated_job_summaries(db_path: &Path) -> Result<Vec<GraduatedJobSu
         .map_err(|e| e.to_string())?;
 
     let mut summaries = Vec::with_capacity(jobs.len());
-    for (
+    for GraduatedJobRow {
         slug,
         bundle_dir,
         schedule_cron,
@@ -508,7 +510,7 @@ pub fn load_graduated_job_summaries(db_path: &Path) -> Result<Vec<GraduatedJobSu
         last_run_at,
         last_exit_code,
         last_error_excerpt,
-    ) in jobs
+    } in jobs
     {
         let mut total_runs: u64 = 0;
         let mut successful_runs: u64 = 0;
