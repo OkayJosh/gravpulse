@@ -211,6 +211,20 @@
   if (replayBtn) replayBtn.addEventListener("click", () => playDemo(activeDemo));
   playDemo("report");
 
+  // 2b. Story Demo Video Chapter Seek Pills
+  const demoVideo = document.getElementById("demo-video");
+  const seekBtns = document.querySelectorAll("[data-seek]");
+  if (demoVideo && seekBtns.length) {
+    seekBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        seekBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        demoVideo.currentTime = Number(btn.dataset.seek) || 0;
+        demoVideo.play().catch(() => {});
+      });
+    });
+  }
+
   // 3. Product Showcase Tabs
   const shots = {
     cli: {
