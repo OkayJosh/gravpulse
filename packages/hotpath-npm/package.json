@@ -1,0 +1,28 @@
+{
+  "name": "@etentlabs/hotpath",
+  "version": "0.1.0",
+  "description": "Local-first AI agent hot-path analyzer, script-to-skill compiler, and context-window pruner.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/etentlabs/gravpulse"
+  },
+  "bin": {
+    "hotpath": "bin/hotpath.js"
+  },
+  "files": [
+    "bin/hotpath.js"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai-agents",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "codex",
+    "skills",
+    "telemetry"
+  ]
+}

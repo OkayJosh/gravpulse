@@ -111,6 +111,25 @@ describe("InsightDrawer", () => {
     expect(screen.getByTestId("drawer-panel-pricing")).toHaveTextContent("Gemini 3.8 Flash");
   });
 
+  it("renders the read-only Hot Paths tab and cluster detail drill-down", async () => {
+    render(<InsightDrawer snapshot={DEMO_SNAPSHOT} />);
+
+    fireEvent.click(screen.getByTestId("drawer-tab-hotpaths"));
+    await waitFor(() => {
+      expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("pg-migration-check");
+    });
+    expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("18 unused tools");
+    expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("Read-only");
+
+    fireEvent.click(screen.getByText("pg-migration-check"));
+    expect(screen.getByTestId("drawer-panel-hotpaths-detail")).toHaveTextContent(
+      "hotpath promote cluster-01 --test"
+    );
+    expect(screen.getByTestId("drawer-panel-hotpaths-detail")).toHaveTextContent(
+      "0 secrets · redacted"
+    );
+  });
+
   it("shows post-intro rate impact alert and saves inline pricing overrides", async () => {
     const onSavePricing = vi.fn().mockResolvedValue(undefined);
     const onOpenShare = vi.fn();

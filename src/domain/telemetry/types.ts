@@ -1,7 +1,46 @@
 export type ProviderSlug = "antigravity" | "claude" | "grok" | "codex";
 export type RingLens = "models" | "providers";
-export type DrawerTab = "projects" | "efficiency" | "pricing";
+export type DrawerTab = "projects" | "efficiency" | "pricing" | "hotpaths";
 export type RateSource = "builtin" | "override" | "estimated";
+
+export type ToolPolicy = "eager" | "lazy" | "prune";
+
+export interface HotPathCluster {
+  cluster_id: string;
+  slug: string;
+  normalized_template: string;
+  invocations: number;
+  error_count: number;
+  retry_rate: number;
+  attributed_cost_usd: number;
+  estimated_monthly_savings_usd: number;
+  provider_counts: Record<string, number>;
+  provider_costs_usd: Record<string, number>;
+  parameters: string[];
+  sample_commands: string[];
+}
+
+export interface InstalledToolAudit {
+  tool_name: string;
+  server_name: string;
+  harnesses: string[];
+  calls_in_window: number;
+  schema_token_tax: number;
+  policy: ToolPolicy;
+  config_path: string;
+}
+
+export interface HotPathReport {
+  window_days: number;
+  total_tool_invocations: number;
+  total_shell_invocations: number;
+  total_redacted_secrets: number;
+  hot_paths: HotPathCluster[];
+  installed_tools: InstalledToolAudit[];
+  dead_tool_count: number;
+  reclaimable_tokens_per_turn: number;
+  estimated_monthly_prompt_savings_usd: number;
+}
 
 export interface MonthlyComparison {
   currentMonthLabel: string;

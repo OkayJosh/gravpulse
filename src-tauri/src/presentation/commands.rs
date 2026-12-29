@@ -148,6 +148,35 @@ fn write_pulse_card_png(dir: &Path, filename: &str, png_bytes: &[u8]) -> Result<
 }
 
 #[tauri::command]
+pub async fn get_hotpath_report(
+    days: Option<u32>,
+) -> Result<crate::hotpath::entities::HotPathReport, String> {
+    let window_days = days.unwrap_or(14);
+    tauri::async_runtime::spawn_blocking(move || {
+        let pricing = load_default_pricing_catalog();
+        let extracted = match crate::hotpath::store::default_telemetry_db_path() {
+            Some(db_path) => {
+                crate::hotpath::store::sync_and_load_local_invocations(&db_path, &pricing)
+                    .unwrap_or_else(|_| {
+                        crate::hotpath::extractor::extract_all_local_invocations(&pricing)
+                    })
+            }
+            None => crate::hotpath::extractor::extract_all_local_invocations(&pricing),
+        };
+        let cwd = std::env::current_dir().ok();
+        Ok(crate::hotpath::build_hotpath_report(
+            &extracted.invocations,
+            extracted.redacted_secrets,
+            window_days,
+            2,
+            cwd.as_deref(),
+        ))
+    })
+    .await
+    .map_err(|e| format!("hotpath task failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn save_pulse_card_png(
     filename: String,
     png_bytes: Vec<u8>,

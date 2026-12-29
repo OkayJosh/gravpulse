@@ -12,6 +12,7 @@ coverage/
 next-env.d.ts
 
 # Rust / Tauri
+/target/
 src-tauri/target/
 src-tauri/WixTools/
 *.rs.bk

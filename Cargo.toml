@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/gravpulse-core",
+    "crates/hotpath-cli",
+    "src-tauri",
+]

@@ -1,0 +1,21 @@
+[package]
+name = "gravpulse-core"
+version = "0.3.0"
+description = "Shared local-first AI coding telemetry, tool-invocation extraction, secret redaction, and hot-path clustering engine for GravPulse and Hotpath."
+authors = ["Etentlabs", "GravPulse Contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.90"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+notify = "7"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1.6"
+tempfile = "3.15"

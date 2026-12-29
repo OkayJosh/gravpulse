@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import type { SavePricingOverrideInput } from "@/application/telemetry/gateway";
+import {
+  defaultTelemetryGateway,
+  type SavePricingOverrideInput,
+} from "@/application/telemetry/gateway";
 import {
   formatCalls,
   formatCompactTokens,
@@ -15,8 +18,11 @@ import {
 } from "@/domain/telemetry/ringGeometry";
 import type {
   DrawerTab,
+  HotPathCluster,
+  HotPathReport,
   ModelShare,
   ProjectShare,
+  ProviderSlug,
   TelemetrySnapshot,
 } from "@/domain/telemetry/types";
 
@@ -43,7 +49,36 @@ export function InsightDrawer({
 }: InsightDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>("projects");
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const [hotPathReport, setHotPathReport] = useState<HotPathReport | null>(null);
+  const [hotPathLoading, setHotPathLoading] = useState(false);
+  const [selectedCluster, setSelectedCluster] = useState<HotPathCluster | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const maxProjectTokens = snapshot.projects[0]?.totalTokens ?? 0;
+
+  useEffect(() => {
+    if (tab !== "hotpaths" || hotPathReport) return;
+    let cancelled = false;
+    setHotPathLoading(true);
+    defaultTelemetryGateway
+      .fetchHotPathReport(14)
+      .then((res) => {
+        if (!cancelled) setHotPathReport(res);
+      })
+      .finally(() => {
+        if (!cancelled) setHotPathLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, hotPathReport]);
+
+  const copyCommand = (cmd: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(cmd);
+    }
+    setCopiedCmd(cmd);
+    window.setTimeout(() => setCopiedCmd(null), 1600);
+  };
 
   const hasPostIntroIncrease =
     snapshot.postIntroCostUsd > snapshot.estimatedCostUsd + 0.01;
@@ -56,12 +91,13 @@ export function InsightDrawer({
     >
       {/* Top tab bar */}
       <div className="flex items-center justify-between border-b border-white/[0.06]">
-        <nav className="flex items-center gap-6" aria-label="Insight tabs">
+        <nav className="flex items-center gap-5" aria-label="Insight tabs">
           {(
             [
               ["projects", "Projects"],
               ["efficiency", "Efficiency"],
               ["pricing", "Pricing"],
+              ["hotpaths", "Hot Paths"],
             ] as const
           ).map(([key, label]) => {
             const active = tab === key;
@@ -275,8 +311,293 @@ export function InsightDrawer({
             </p>
           </div>
         )}
+
+        {tab === "hotpaths" && (
+          <HotPathsPanel
+            report={hotPathReport}
+            loading={hotPathLoading}
+            selectedCluster={selectedCluster}
+            copiedCmd={copiedCmd}
+            onSelectCluster={setSelectedCluster}
+            onCopyCommand={copyCommand}
+          />
+        )}
       </div>
     </aside>
+  );
+}
+
+function providerSlugFromLabel(label: string): ProviderSlug {
+  const lower = label.toLowerCase();
+  if (lower.includes("claude")) return "claude";
+  if (lower.includes("codex")) return "codex";
+  if (lower.includes("grok")) return "grok";
+  return "antigravity";
+}
+
+function HotPathsPanel({
+  report,
+  loading,
+  selectedCluster,
+  copiedCmd,
+  onSelectCluster,
+  onCopyCommand,
+}: {
+  report: HotPathReport | null;
+  loading: boolean;
+  selectedCluster: HotPathCluster | null;
+  copiedCmd: string | null;
+  onSelectCluster: (cluster: HotPathCluster | null) => void;
+  onCopyCommand: (cmd: string) => void;
+}) {
+  if (loading && !report) {
+    return (
+      <div
+        data-testid="drawer-panel-hotpaths"
+        className="mono py-8 text-center text-[11px] text-slate-500"
+      >
+        Scanning local agent logs…
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div
+        data-testid="drawer-panel-hotpaths"
+        className="mono py-8 text-center text-[11px] text-slate-500"
+      >
+        No local Hot Paths detected yet.
+      </div>
+    );
+  }
+
+  if (selectedCluster) {
+    const cliCmd = `hotpath promote ${selectedCluster.cluster_id} --test`;
+    const maxProviderRuns = Math.max(
+      1,
+      ...Object.values(selectedCluster.provider_counts)
+    );
+    return (
+      <div data-testid="drawer-panel-hotpaths-detail" className="space-y-5">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => onSelectCluster(null)}
+            className="mono text-[11px] text-slate-400 transition hover:text-cyan-300"
+          >
+            ← Hot Paths
+          </button>
+          <span className="mono rounded border border-white/[0.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-slate-400">
+            Read-only
+          </span>
+        </div>
+
+        <div>
+          <h2 className="mono text-[15px] font-medium text-white">
+            {selectedCluster.slug}
+          </h2>
+          <p className="mono mt-1 text-[11px] text-slate-400">
+            {selectedCluster.invocations} runs · {report.window_days}d ·{" "}
+            <span className="text-amber-300">
+              {selectedCluster.retry_rate.toFixed(0)}% retry
+            </span>{" "}
+            · {formatUsd(selectedCluster.attributed_cost_usd)}
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+              Normalized Template
+            </h3>
+            <span className="mono rounded border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
+              0 secrets · redacted
+            </span>
+          </div>
+          <pre className="mono overflow-x-auto rounded-lg border border-white/[0.07] bg-[#060911] p-3 text-[11px] leading-relaxed text-cyan-200/90">
+            {selectedCluster.normalized_template}
+          </pre>
+        </section>
+
+        <section className="space-y-2.5">
+          <h3 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+            Harness Breakdown
+          </h3>
+          {Object.entries(selectedCluster.provider_counts).map(([label, runs]) => {
+            const slug = providerSlugFromLabel(label);
+            const cost = selectedCluster.provider_costs_usd[label] ?? 0;
+            const pct = Math.max(8, (runs / maxProviderRuns) * 100);
+            return (
+              <div key={label} className="space-y-1">
+                <div className="mono flex items-center justify-between text-[11px]">
+                  <span className="flex items-center gap-2 text-slate-200">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: colorForProvider(slug) }}
+                    />
+                    {label}
+                  </span>
+                  <span className="text-slate-400">
+                    {runs} runs · {formatUsd(cost)}
+                  </span>
+                </div>
+                <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/[0.06]">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: colorForProvider(slug),
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+          <div className="mono text-[9px] uppercase tracking-[0.18em] text-slate-500">
+            Promotion Estimate
+          </div>
+          <div className="mono mt-1 flex items-baseline justify-between text-[12px] text-emerald-400">
+            <span>-85% tokens/run</span>
+            <span>~{formatUsd(selectedCluster.estimated_monthly_savings_usd)}/mo saved</span>
+          </div>
+        </section>
+
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#060911] px-3 py-2">
+          <code className="mono truncate text-[11px] text-slate-200">
+            <span className="text-cyan-400">$ </span>
+            {cliCmd}
+          </code>
+          <button
+            type="button"
+            onClick={() => onCopyCommand(cliCmd)}
+            className="mono shrink-0 rounded border border-cyan-400/35 px-2 py-0.5 text-[10px] text-cyan-300 transition hover:bg-cyan-400/15"
+          >
+            {copiedCmd === cliCmd ? "Copied" : "Copy"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const maxRuns = report.hot_paths[0]?.invocations ?? 1;
+  const deadTools = report.installed_tools
+    .filter((t) => t.policy === "prune")
+    .slice(0, 4);
+  const topCmd = report.hot_paths[0]
+    ? `hotpath promote ${report.hot_paths[0].slug}`
+    : "hotpath prune --dry-run";
+
+  return (
+    <div data-testid="drawer-panel-hotpaths" className="space-y-6">
+      <section className="space-y-3">
+        <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+          Top Repeated Scripts ({report.window_days}d)
+        </h2>
+
+        {report.hot_paths.length === 0 ? (
+          <p className="mono text-[11px] text-slate-500">
+            No repeated shell clusters found in the last {report.window_days} days.
+          </p>
+        ) : (
+          <div className="space-y-3.5">
+            {report.hot_paths.slice(0, 5).map((cluster) => {
+              const widthPct = Math.max(8, (cluster.invocations / maxRuns) * 100);
+              const providers = Object.keys(cluster.provider_counts).map(
+                providerSlugFromLabel
+              );
+              const c1 = colorForProvider(providers[0] ?? "claude");
+              const c2 = colorForProvider(providers[1] ?? providers[0] ?? "codex");
+              return (
+                <button
+                  key={cluster.cluster_id}
+                  type="button"
+                  onClick={() => onSelectCluster(cluster)}
+                  className="group block w-full space-y-1.5 text-left transition hover:opacity-95"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="mono truncate text-[12px] text-slate-200 group-hover:text-cyan-300">
+                      {cluster.slug}
+                    </span>
+                    <div className="mono flex shrink-0 items-center gap-2 text-[11px]">
+                      {cluster.retry_rate >= 25 && (
+                        <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.2 text-[9px] text-amber-300">
+                          {cluster.retry_rate.toFixed(0)}% retry
+                        </span>
+                      )}
+                      <span className="text-slate-300">{cluster.invocations}×</span>
+                      <span className="text-white">
+                        {formatUsd(cluster.attributed_cost_usd)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${widthPct}%`,
+                        background: `linear-gradient(90deg, ${c1} 0%, ${c2} 100%)`,
+                      }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2.5 border-t border-white/[0.06] pt-5">
+        <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+          Dead-Weight MCP Tools &amp; Skills
+        </h2>
+        <div className="mono flex items-baseline justify-between text-[11px]">
+          <span className="text-slate-300">
+            {report.dead_tool_count} unused tools
+          </span>
+          <span className="text-emerald-400">
+            -{formatCompactTokens(report.reclaimable_tokens_per_turn)} tok/turn
+          </span>
+        </div>
+        {deadTools.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            {deadTools.map((tool) => (
+              <div
+                key={tool.tool_name}
+                className="mono flex items-center justify-between text-[11px] text-slate-400"
+              >
+                <span className="truncate pr-2">{tool.tool_name}</span>
+                <span className="shrink-0 text-slate-500">
+                  {formatCompactTokens(tool.schema_token_tax)} tok · 0 calls
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2 border-t border-white/[0.06] pt-4">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#060911] px-3 py-2">
+          <code className="mono truncate text-[11px] text-slate-200">
+            <span className="text-cyan-400">$ </span>
+            {topCmd}
+          </code>
+          <button
+            type="button"
+            onClick={() => onCopyCommand(topCmd)}
+            className="mono shrink-0 rounded border border-white/[0.12] px-2 py-0.5 text-[10px] text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300"
+          >
+            {copiedCmd === topCmd ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <p className="mono text-center text-[10px] text-slate-500">
+          Read-only · Local telemetry ({report.total_redacted_secrets} secrets redacted)
+        </p>
+      </section>
+    </div>
   );
 }
 

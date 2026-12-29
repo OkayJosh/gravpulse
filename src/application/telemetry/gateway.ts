@@ -1,4 +1,5 @@
 import type {
+  HotPathReport,
   ProviderSlug,
   TelemetrySnapshot,
 } from "@/domain/telemetry/types";
@@ -17,11 +18,98 @@ export interface TelemetryGateway {
     referenceMonth?: string,
     provider?: ProviderSlug | null
   ): Promise<TelemetrySnapshot>;
+  fetchHotPathReport(days?: number): Promise<HotPathReport>;
   savePricingOverride(
     input: SavePricingOverrideInput
   ): Promise<TelemetrySnapshot>;
   subscribe(onUpdate: (snapshot: TelemetrySnapshot) => void): Promise<() => void>;
 }
+
+export const DEMO_HOTPATH_REPORT: HotPathReport = {
+  window_days: 14,
+  total_tool_invocations: 1_482,
+  total_shell_invocations: 418,
+  total_redacted_secrets: 12,
+  hot_paths: [
+    {
+      cluster_id: "cluster-01",
+      slug: "pg-migration-check",
+      normalized_template:
+        'psql "$DATABASE_URL" -c "SELECT version FROM <SCHEMA>.schema_migrations ORDER BY 1 DESC LIMIT <NUM>"',
+      invocations: 42,
+      error_count: 13,
+      retry_rate: 31.0,
+      attributed_cost_usd: 18.4,
+      estimated_monthly_savings_usd: 17.2,
+      provider_counts: { Claude: 28, Codex: 11, Antigravity: 3 },
+      provider_costs_usd: { Claude: 12.1, Codex: 4.8, Antigravity: 1.5 },
+      parameters: ["DATABASE_URL", "SCHEMA", "NUM"],
+      sample_commands: [
+        'psql "$DATABASE_URL" -c "SELECT version FROM public.schema_migrations ORDER BY 1 DESC LIMIT 5"',
+      ],
+    },
+    {
+      cluster_id: "cluster-02",
+      slug: "docker-compose-reset",
+      normalized_template: "docker compose down -v && docker compose up -d db redis",
+      invocations: 27,
+      error_count: 3,
+      retry_rate: 11.1,
+      attributed_cost_usd: 11.2,
+      estimated_monthly_savings_usd: 10.8,
+      provider_counts: { Claude: 19, Codex: 8 },
+      provider_costs_usd: { Claude: 7.9, Codex: 3.3 },
+      parameters: [],
+      sample_commands: ["docker compose down -v && docker compose up -d db redis"],
+    },
+    {
+      cluster_id: "cluster-03",
+      slug: "parse-ci-flake-logs",
+      normalized_template: "gh run view <NUM> --log-failed | rg -n 'FAIL|panic'",
+      invocations: 19,
+      error_count: 8,
+      retry_rate: 42.1,
+      attributed_cost_usd: 8.9,
+      estimated_monthly_savings_usd: 8.4,
+      provider_counts: { Claude: 12, Codex: 7 },
+      provider_costs_usd: { Claude: 5.5, Codex: 3.4 },
+      parameters: ["NUM"],
+      sample_commands: ["gh run view 94812 --log-failed | rg -n 'FAIL|panic'"],
+    },
+  ],
+  installed_tools: [
+    {
+      tool_name: "github.search_code",
+      server_name: "github-mcp",
+      harnesses: ["Claude Code", "Cursor"],
+      calls_in_window: 0,
+      schema_token_tax: 3420,
+      policy: "prune",
+      config_path: ".cursor/mcp.json",
+    },
+    {
+      tool_name: "jira.bulk_edit",
+      server_name: "atlassian-mcp",
+      harnesses: ["Claude Code"],
+      calls_in_window: 0,
+      schema_token_tax: 2200,
+      policy: "prune",
+      config_path: ".claude/settings.json",
+    },
+    {
+      tool_name: "slack.list_channels",
+      server_name: "slack-mcp",
+      harnesses: ["Codex CLI"],
+      calls_in_window: 0,
+      schema_token_tax: 1800,
+      policy: "prune",
+      config_path: ".agents/config.toml",
+    },
+  ],
+  dead_tool_count: 18,
+  reclaimable_tokens_per_turn: 22_400,
+  estimated_monthly_prompt_savings_usd: 64.8,
+};
 
 /** Realistic fallback snapshot used when previewing in a standard browser outside Tauri. */
 export const DEMO_SNAPSHOT: TelemetrySnapshot = {
@@ -305,6 +393,14 @@ export class TauriTelemetryGateway implements TelemetryGateway {
       referenceMonth: referenceMonth ?? null,
       provider: provider ?? null,
     });
+  }
+
+  async fetchHotPathReport(days = 14): Promise<HotPathReport> {
+    if (!isTauriRuntime()) {
+      return DEMO_HOTPATH_REPORT;
+    }
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<HotPathReport>("get_hotpath_report", { days });
   }
 
   async savePricingOverride(

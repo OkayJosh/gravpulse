@@ -1,6 +1,7 @@
 pub mod application;
-pub mod domain;
-pub mod infrastructure;
+pub use gravpulse_core::domain;
+pub use gravpulse_core::hotpath;
+pub use gravpulse_core::infrastructure;
 pub mod presentation;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +16,8 @@ use crate::infrastructure::composite_repository::CompositeConversationRepository
 use crate::infrastructure::fs_watcher::spawn_conversations_watcher;
 use crate::infrastructure::pricing_config::{default_pricing_path, load_default_pricing_catalog};
 use crate::presentation::commands::{
-    get_telemetry_snapshot, save_pricing_override, save_pulse_card_png, AppState,
+    get_hotpath_report, get_telemetry_snapshot, save_pricing_override, save_pulse_card_png,
+    AppState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -67,6 +69,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_telemetry_snapshot,
+            get_hotpath_report,
             save_pricing_override,
             save_pulse_card_png
         ])
