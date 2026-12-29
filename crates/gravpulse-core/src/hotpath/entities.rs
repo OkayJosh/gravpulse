@@ -69,6 +69,82 @@ pub struct InstalledToolAudit {
     pub config_path: String,
 }
 
+/// Health state of a graduated deterministic Hotpath job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobStatus {
+    Healthy,
+    NeedsRepair,
+    Paused,
+}
+
+impl JobStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            JobStatus::Healthy => "healthy",
+            JobStatus::NeedsRepair => "needs_repair",
+            JobStatus::Paused => "paused",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Self {
+        match raw {
+            "needs_repair" => JobStatus::NeedsRepair,
+            "paused" => JobStatus::Paused,
+            _ => JobStatus::Healthy,
+        }
+    }
+}
+
+/// Persisted metadata for a graduated job compiled from an agent session or cluster.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GraduatedJob {
+    pub slug: String,
+    pub bundle_dir: String,
+    pub schedule_cron: Option<String>,
+    pub schedule_label: Option<String>,
+    pub baseline_cost_usd: f64,
+    pub baseline_tokens: u64,
+    pub status: JobStatus,
+    pub created_at: DateTime<Utc>,
+    pub last_run_at: Option<DateTime<Utc>>,
+    pub last_exit_code: Option<i32>,
+    pub last_error_excerpt: Option<String>,
+}
+
+/// A single deterministic (0-token) execution of a graduated Hotpath job.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JobRunRecord {
+    pub slug: String,
+    pub started_at: DateTime<Utc>,
+    pub duration_ms: u64,
+    pub exit_code: i32,
+    pub success: bool,
+    pub avoided_cost_usd: f64,
+    pub avoided_tokens: u64,
+    pub stderr_excerpt: Option<String>,
+}
+
+/// Aggregated summary of a graduated job shown in Hotpath CLI, web UI, and GravPulse Desktop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GraduatedJobSummary {
+    pub slug: String,
+    pub bundle_dir: String,
+    pub schedule_cron: Option<String>,
+    pub schedule_label: Option<String>,
+    pub status: JobStatus,
+    pub total_runs: u64,
+    pub successful_runs: u64,
+    pub streak_runs: u64,
+    pub baseline_cost_usd: f64,
+    pub baseline_tokens: u64,
+    pub total_avoided_cost_usd: f64,
+    pub total_avoided_tokens: u64,
+    pub last_run_at: Option<DateTime<Utc>>,
+    pub last_exit_code: Option<i32>,
+    pub last_error_excerpt: Option<String>,
+}
+
 /// Full local-first Hotpath analysis report shared by GravPulse Desktop and `hotpath` CLI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HotPathReport {
@@ -81,4 +157,12 @@ pub struct HotPathReport {
     pub dead_tool_count: usize,
     pub reclaimable_tokens_per_turn: u64,
     pub estimated_monthly_prompt_savings_usd: f64,
+    #[serde(default)]
+    pub graduated_jobs: Vec<GraduatedJobSummary>,
+    #[serde(default)]
+    pub total_zero_token_runs: u64,
+    #[serde(default)]
+    pub total_avoided_cost_usd: f64,
+    #[serde(default)]
+    pub total_avoided_tokens: u64,
 }

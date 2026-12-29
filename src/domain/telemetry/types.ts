@@ -4,6 +4,25 @@ export type DrawerTab = "projects" | "efficiency" | "pricing" | "hotpaths";
 export type RateSource = "builtin" | "override" | "estimated";
 
 export type ToolPolicy = "eager" | "lazy" | "prune";
+export type JobStatus = "healthy" | "needs_repair" | "paused";
+
+export interface GraduatedJobSummary {
+  slug: string;
+  bundle_dir: string;
+  schedule_cron: string | null;
+  schedule_label: string | null;
+  status: JobStatus;
+  total_runs: number;
+  successful_runs: number;
+  streak_runs: number;
+  baseline_cost_usd: number;
+  baseline_tokens: number;
+  total_avoided_cost_usd: number;
+  total_avoided_tokens: number;
+  last_run_at: string | null;
+  last_exit_code: number | null;
+  last_error_excerpt: string | null;
+}
 
 export interface HotPathCluster {
   cluster_id: string;
@@ -40,6 +59,10 @@ export interface HotPathReport {
   dead_tool_count: number;
   reclaimable_tokens_per_turn: number;
   estimated_monthly_prompt_savings_usd: number;
+  graduated_jobs: GraduatedJobSummary[];
+  total_zero_token_runs: number;
+  total_avoided_cost_usd: number;
+  total_avoided_tokens: number;
 }
 
 export interface MonthlyComparison {

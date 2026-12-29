@@ -10,17 +10,39 @@ use std::path::Path;
 use chrono::{Duration, Utc};
 
 use crate::hotpath::clusterer::cluster_hot_paths;
-use crate::hotpath::entities::{HotPathReport, ToolInvocation, ToolKind, ToolPolicy};
+use crate::hotpath::entities::{
+    GraduatedJobSummary, HotPathReport, ToolInvocation, ToolKind, ToolPolicy,
+};
 use crate::hotpath::manifest_scanner::scan_installed_tools;
 
 /// Builds a complete local-first HotPathReport from redacted tool invocations and
-/// local harness manifests.
+/// local harness manifests (without persisted graduated jobs).
 pub fn build_hotpath_report(
     invocations: &[ToolInvocation],
     total_redacted_secrets: usize,
     window_days: u32,
     min_cluster_runs: u64,
     repo_root: Option<&Path>,
+) -> HotPathReport {
+    build_hotpath_report_with_jobs(
+        invocations,
+        total_redacted_secrets,
+        window_days,
+        min_cluster_runs,
+        repo_root,
+        Vec::new(),
+    )
+}
+
+/// Builds a complete local-first HotPathReport including graduated zero-token jobs
+/// and cumulative avoided spend/tokens.
+pub fn build_hotpath_report_with_jobs(
+    invocations: &[ToolInvocation],
+    total_redacted_secrets: usize,
+    window_days: u32,
+    min_cluster_runs: u64,
+    repo_root: Option<&Path>,
+    graduated_jobs: Vec<GraduatedJobSummary>,
 ) -> HotPathReport {
     let cutoff = Utc::now() - Duration::days(i64::from(window_days));
     let filtered: Vec<ToolInvocation> = invocations
@@ -52,6 +74,16 @@ pub fn build_hotpath_report(
     let estimated_monthly_prompt_savings_usd =
         (reclaimable_tokens_per_turn as f64 * 1000.0 / 1_000_000.0) * 3.0;
 
+    let total_zero_token_runs: u64 = graduated_jobs.iter().map(|j| j.successful_runs).sum();
+    let total_avoided_cost_usd: f64 = (graduated_jobs
+        .iter()
+        .map(|j| j.total_avoided_cost_usd)
+        .sum::<f64>()
+        * 100.0)
+        .round()
+        / 100.0;
+    let total_avoided_tokens: u64 = graduated_jobs.iter().map(|j| j.total_avoided_tokens).sum();
+
     HotPathReport {
         window_days,
         total_tool_invocations,
@@ -62,5 +94,9 @@ pub fn build_hotpath_report(
         dead_tool_count,
         reclaimable_tokens_per_turn,
         estimated_monthly_prompt_savings_usd,
+        graduated_jobs,
+        total_zero_token_runs,
+        total_avoided_cost_usd,
+        total_avoided_tokens,
     }
 }

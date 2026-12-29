@@ -1,3 +1,4 @@
+mod jobs;
 mod promote;
 mod prune;
 mod skills;
@@ -11,11 +12,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use gravpulse_core::hotpath::build_hotpath_report;
-use gravpulse_core::hotpath::entities::ToolPolicy;
+use gravpulse_core::hotpath::{build_hotpath_report, build_hotpath_report_with_jobs};
+use gravpulse_core::hotpath::entities::{JobStatus, ToolPolicy};
 use gravpulse_core::hotpath::extractor::{extract_all_local_invocations, ExtractionOutput};
 use gravpulse_core::hotpath::manifest_scanner::{default_hotpath_dir, detect_local_harnesses};
-use gravpulse_core::hotpath::store::{default_telemetry_db_path, sync_and_load_local_invocations};
+use gravpulse_core::hotpath::store::{
+    default_telemetry_db_path, load_graduated_job_summaries, sync_and_load_local_invocations,
+};
 use gravpulse_core::infrastructure::pricing_config::load_default_pricing_catalog;
 
 const CYAN: &str = "\x1b[36m";
@@ -35,7 +38,11 @@ fn print_help() {
     println!("  hotpath <command> [options]\n");
     println!("COMMANDS:");
     println!("  init      Detect local harnesses, write ~/.hotpath/config.json, and populate SQLite cache");
-    println!("  report    Display Top Hot Paths & Dead-Weight MCP Tools (add --web for 127.0.0.1 UI)");
+    println!("  report    Display Graduated Jobs, Top Hot Paths & Dead-Weight MCP Tools (--web for UI)");
+    println!("  capture   Compile the last agent session into a tested zero-token job bundle");
+    println!("  run       Execute a graduated job with 0 LLM tokens and log avoided spend");
+    println!("  schedule  Install an OS-native schedule for a graduated job (--cron \"0 9 * * 1-5\")");
+    println!("  repair    Emit a focused repair prompt for a failing job (or --resume after fix)");
     println!("  promote   Compile a recurring cluster into .hotpath/skills/<slug>/ bundle");
     println!("  sync      Project .hotpath/skills/ across .claude/skills, .cursor/skills, .agents/skills");
     println!("  prune     Audit unused MCP tools/skills (--dry-run or --apply to defer_loading)");
@@ -146,12 +153,16 @@ fn cmd_report(args: &[String]) -> ExitCode {
         .unwrap_or("local");
 
     let extracted = load_cached_invocations();
-    let report = build_hotpath_report(
+    let graduated_jobs = default_telemetry_db_path()
+        .and_then(|p| load_graduated_job_summaries(&p).ok())
+        .unwrap_or_default();
+    let report = build_hotpath_report_with_jobs(
         &extracted.invocations,
         extracted.redacted_secrets,
         days,
         min_runs,
         cwd.as_deref(),
+        graduated_jobs,
     );
 
     if open_web {
@@ -174,6 +185,35 @@ fn cmd_report(args: &[String]) -> ExitCode {
         "\n{BOLD}HOTPATH REPORT{RESET}  ·  {repo_label}  ·  {days}d window  ·  100% local ({} secrets redacted)\n",
         report.total_redacted_secrets
     );
+
+    if !report.graduated_jobs.is_empty() {
+        println!(
+            "{DIM}RUNNING ON HOTPATH (0-TOKEN JOBS){RESET}  ·  {GREEN}{} runs · ${:.2} saved{RESET}",
+            report.total_zero_token_runs, report.total_avoided_cost_usd
+        );
+        println!(
+            "{DIM}{:<22} {:<14} {:<15} {:>7} {:>9}{RESET}",
+            "JOB SLUG", "STATUS", "SCHEDULE", "STREAK", "SAVED"
+        );
+        println!("{DIM}{}{RESET}", "─".repeat(71));
+        for job in &report.graduated_jobs {
+            let (status_color, status_label) = match job.status {
+                JobStatus::Healthy => (GREEN, "● healthy"),
+                JobStatus::NeedsRepair => (YELLOW, "▲ repair"),
+                JobStatus::Paused => (DIM, "○ paused"),
+            };
+            let sched = job.schedule_label.as_deref().unwrap_or("manual");
+            println!(
+                "{CYAN}{:<22}{RESET} {status_color}{:<14}{RESET} {:<15} {:>6}× {GREEN}${:>7.2}{RESET}",
+                job.slug.chars().take(20).collect::<String>(),
+                status_label,
+                sched.chars().take(14).collect::<String>(),
+                job.streak_runs,
+                job.total_avoided_cost_usd
+            );
+        }
+        println!();
+    }
 
     println!("{DIM}TOP HOT PATHS (REPEATED SCRIPTS){RESET}");
     println!(
@@ -240,12 +280,13 @@ fn cmd_promote(args: &[String]) -> ExitCode {
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
     let extracted = load_cached_invocations();
-    let report = build_hotpath_report(
+    let report = build_hotpath_report_with_jobs(
         &extracted.invocations,
         extracted.redacted_secrets,
         days,
         2,
         Some(&cwd),
+        Vec::new(),
     );
 
     let Some(cluster) = report
@@ -259,6 +300,14 @@ fn cmd_promote(args: &[String]) -> ExitCode {
 
     match promote::write_skill_bundle(&cwd, cluster, override_name, run_tests) {
         Ok(res) => {
+            if let Some(db_path) = default_telemetry_db_path() {
+                let _ = jobs::register_promoted_cluster_job(
+                    &db_path,
+                    &res.slug,
+                    &res.bundle_dir,
+                    cluster,
+                );
+            }
             println!(
                 "Scaffolded skill bundle at {BOLD}.hotpath/skills/{}/{RESET}:",
                 res.slug
@@ -281,7 +330,8 @@ fn cmd_promote(args: &[String]) -> ExitCode {
                 );
             }
             println!(
-                "\n{DIM}Next:{RESET}  {CYAN}hotpath sync --targets claude,cursor,agents{RESET}"
+                "\n{DIM}Next:{RESET}  {CYAN}hotpath run {slug}{RESET}   ·   {CYAN}hotpath schedule {slug} --cron \"0 9 * * 1-5\"{RESET}   ·   {CYAN}hotpath sync{RESET}",
+                slug = res.slug
             );
             ExitCode::SUCCESS
         }
@@ -331,12 +381,13 @@ fn cmd_prune(args: &[String]) -> ExitCode {
     let cwd: Option<PathBuf> = env::current_dir().ok();
 
     let extracted = load_cached_invocations();
-    let report = build_hotpath_report(
+    let report = build_hotpath_report_with_jobs(
         &extracted.invocations,
         extracted.redacted_secrets,
         days,
         2,
         cwd.as_deref(),
+        Vec::new(),
     );
 
     if as_json {
@@ -709,6 +760,207 @@ fn cmd_profile(args: &[String]) -> ExitCode {
     }
 }
 
+fn cmd_capture(args: &[String]) -> ExitCode {
+    let session_id = parse_str_flag(args, "--session");
+    let override_name = parse_str_flag(args, "--name");
+    let run_tests = has_flag(args, "--test");
+    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    let extracted = load_cached_invocations();
+    match jobs::capture_session_to_bundle(
+        &cwd,
+        &db_path,
+        &extracted.invocations,
+        session_id,
+        override_name,
+        run_tests,
+    ) {
+        Ok(res) => {
+            println!(
+                "{GREEN}✓{RESET} Captured {BOLD}{} step(s){RESET} from {} session {DIM}{}{RESET}",
+                res.step_count, res.provider_label, res.session_id
+            );
+            println!(
+                "{GREEN}✓{RESET} Created {BOLD}{}{RESET}",
+                res.bundle_dir.display()
+            );
+            println!(
+                "{GREEN}✓{RESET} Baseline agent cost recorded: {YELLOW}${:.2} / run{RESET} ({} tokens)",
+                res.baseline_cost_usd, res.baseline_tokens
+            );
+            if run_tests {
+                println!(
+                    "  {} bash -n syntax check",
+                    if res.syntax_ok { format!("{GREEN}✓{RESET}") } else { format!("{RED}✗{RESET}") }
+                );
+                println!(
+                    "  {} smoke test fixture",
+                    if res.smoke_ok { format!("{GREEN}✓{RESET}") } else { format!("{RED}✗{RESET}") }
+                );
+            }
+            println!(
+                "\n{DIM}Next:{RESET}  {CYAN}hotpath run {slug}{RESET}   ·   {CYAN}hotpath schedule {slug} --cron \"0 9 * * 1-5\"{RESET}",
+                slug = res.slug
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{RED}Capture failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_run(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath run <slug> [-- <args...>]");
+        return ExitCode::FAILURE;
+    };
+    let extra_args: Vec<String> = match args.iter().position(|a| a == "--") {
+        Some(idx) => args[idx + 1..].to_vec(),
+        None => Vec::new(),
+    };
+    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    match jobs::run_graduated_job(&db_path, &cwd, slug, &extra_args) {
+        Ok(res) => {
+            if !res.stdout.is_empty() {
+                print!("{}", res.stdout);
+            }
+            if res.success {
+                println!(
+                    "{GREEN}✓{RESET} {BOLD}{}{RESET} completed in {:.2}s · {CYAN}0 tokens · $0.00{RESET} {DIM}(saved ~${:.2} · {} tok avoided){RESET}",
+                    res.slug,
+                    res.duration_ms as f64 / 1000.0,
+                    res.avoided_cost_usd,
+                    res.avoided_tokens
+                );
+                ExitCode::SUCCESS
+            } else {
+                eprintln!(
+                    "{RED}✗{RESET} {BOLD}{}{RESET} failed (exit {}) — marked {YELLOW}needs_repair{RESET}",
+                    res.slug, res.exit_code
+                );
+                if let Some(err) = res.stderr_excerpt {
+                    eprintln!("{DIM}{err}{RESET}");
+                }
+                eprintln!(
+                    "\n{DIM}Next:{RESET}  {CYAN}hotpath repair {}{RESET}",
+                    res.slug
+                );
+                ExitCode::FAILURE
+            }
+        }
+        Err(e) => {
+            eprintln!("{RED}Run failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_schedule(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath schedule <slug> --cron \"0 9 * * 1-5\" [--dry-run] [--disable]");
+        return ExitCode::FAILURE;
+    };
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    if has_flag(args, "--disable") {
+        return match jobs::disable_job_schedule(&db_path, slug) {
+            Ok(()) => {
+                println!("{GREEN}✓{RESET} Disabled schedule and paused {BOLD}{slug}{RESET}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{RED}Disable schedule failed:{RESET} {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    let Some(cron) = parse_str_flag(args, "--cron") else {
+        eprintln!("{RED}Missing --cron expression.{RESET} Example: hotpath schedule {slug} --cron \"0 9 * * 1-5\"");
+        return ExitCode::FAILURE;
+    };
+    let dry_run = has_flag(args, "--dry-run");
+    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    match jobs::schedule_graduated_job(&db_path, &cwd, slug, cron, dry_run) {
+        Ok(res) => {
+            if res.dry_run {
+                println!(
+                    "{YELLOW}[dry-run]{RESET} Schedule preview for {BOLD}{}{RESET} ({}):\n\n{}",
+                    res.slug, res.label, res.preview
+                );
+            } else {
+                println!(
+                    "{GREEN}✓{RESET} Scheduled {BOLD}{}{RESET} ({}) via native OS timer",
+                    res.slug, res.label
+                );
+                for p in res.artifact_paths {
+                    println!("  {DIM}→ {}{RESET}", p.display());
+                }
+                println!(
+                    "{GREEN}✓{RESET} Estimated ongoing cost: {CYAN}$0.00 / run (0 tokens){RESET}"
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{RED}Schedule failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_repair(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath repair <slug> [--resume]");
+        return ExitCode::FAILURE;
+    };
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    if has_flag(args, "--resume") {
+        return match jobs::resume_repaired_job(&db_path, slug) {
+            Ok(()) => {
+                println!(
+                    "{GREEN}✓{RESET} Smoke test passed — {BOLD}{slug}{RESET} is back to {GREEN}healthy{RESET} ($0.00 runs resumed)"
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{RED}Resume failed:{RESET} {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    match jobs::build_repair_prompt(&db_path, slug) {
+        Ok(prompt) => {
+            println!("{prompt}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{RED}Repair failed:{RESET} {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || has_flag(&args, "-h") || has_flag(&args, "--help") {
@@ -723,6 +975,10 @@ fn main() -> ExitCode {
     match args[0].as_str() {
         "init" => cmd_init(&args[1..]),
         "report" => cmd_report(&args[1..]),
+        "capture" => cmd_capture(&args[1..]),
+        "run" => cmd_run(&args[1..]),
+        "schedule" => cmd_schedule(&args[1..]),
+        "repair" => cmd_repair(&args[1..]),
         "promote" => cmd_promote(&args[1..]),
         "sync" => cmd_sync(&args[1..]),
         "prune" => cmd_prune(&args[1..]),

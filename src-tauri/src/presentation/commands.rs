@@ -154,22 +154,28 @@ pub async fn get_hotpath_report(
     let window_days = days.unwrap_or(14);
     tauri::async_runtime::spawn_blocking(move || {
         let pricing = load_default_pricing_catalog();
-        let extracted = match crate::hotpath::store::default_telemetry_db_path() {
-            Some(db_path) => {
-                crate::hotpath::store::sync_and_load_local_invocations(&db_path, &pricing)
+        let db_path = crate::hotpath::store::default_telemetry_db_path();
+        let extracted = match db_path.as_deref() {
+            Some(path) => {
+                crate::hotpath::store::sync_and_load_local_invocations(path, &pricing)
                     .unwrap_or_else(|_| {
                         crate::hotpath::extractor::extract_all_local_invocations(&pricing)
                     })
             }
             None => crate::hotpath::extractor::extract_all_local_invocations(&pricing),
         };
+        let graduated_jobs = db_path
+            .as_deref()
+            .and_then(|path| crate::hotpath::store::load_graduated_job_summaries(path).ok())
+            .unwrap_or_default();
         let cwd = std::env::current_dir().ok();
-        Ok(crate::hotpath::build_hotpath_report(
+        Ok(crate::hotpath::build_hotpath_report_with_jobs(
             &extracted.invocations,
             extracted.redacted_secrets,
             window_days,
             2,
             cwd.as_deref(),
+            graduated_jobs,
         ))
     })
     .await

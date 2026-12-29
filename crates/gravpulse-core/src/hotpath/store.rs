@@ -8,7 +8,9 @@ use rusqlite::{params, Connection};
 
 use crate::domain::pricing::PricingCatalog;
 use crate::domain::value_objects::Provider;
-use crate::hotpath::entities::{ToolInvocation, ToolKind};
+use crate::hotpath::entities::{
+    GraduatedJob, GraduatedJobSummary, JobRunRecord, JobStatus, ToolInvocation, ToolKind,
+};
 use crate::hotpath::extractor::{
     collect_antigravity_transcript_files, extract_antigravity_transcript_file, extract_claude_file,
     extract_codex_file, ExtractionOutput,
@@ -44,7 +46,33 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
              estimated_tokens INTEGER NOT NULL
          );
          CREATE INDEX IF NOT EXISTS idx_tool_invocations_source
-             ON tool_invocations(source_path);",
+             ON tool_invocations(source_path);
+         CREATE TABLE IF NOT EXISTS graduated_jobs (
+             slug TEXT PRIMARY KEY,
+             bundle_dir TEXT NOT NULL,
+             schedule_cron TEXT,
+             schedule_label TEXT,
+             baseline_cost_usd REAL NOT NULL,
+             baseline_tokens INTEGER NOT NULL,
+             status TEXT NOT NULL DEFAULT 'healthy',
+             created_at TEXT NOT NULL,
+             last_run_at TEXT,
+             last_exit_code INTEGER,
+             last_error_excerpt TEXT
+         );
+         CREATE TABLE IF NOT EXISTS job_runs (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             slug TEXT NOT NULL,
+             started_at TEXT NOT NULL,
+             duration_ms INTEGER NOT NULL,
+             exit_code INTEGER NOT NULL,
+             success INTEGER NOT NULL,
+             avoided_cost_usd REAL NOT NULL,
+             avoided_tokens INTEGER NOT NULL,
+             stderr_excerpt TEXT
+         );
+         CREATE INDEX IF NOT EXISTS idx_job_runs_slug_time
+             ON job_runs(slug, id DESC);",
     )
 }
 
@@ -240,6 +268,301 @@ fn load_all_from_conn(conn: &Connection) -> rusqlite::Result<ExtractionOutput> {
     })
 }
 
+fn open_initialized_db(db_path: &Path) -> Result<Connection, String> {
+    if let Some(parent) = db_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create hotpath dir: {e}"))?;
+    }
+    let conn = Connection::open(db_path).map_err(|e| format!("open telemetry.db: {e}"))?;
+    init_schema(&conn).map_err(|e| format!("init schema: {e}"))?;
+    Ok(conn)
+}
+
+fn parse_rfc3339_utc(raw: Option<String>) -> Option<DateTime<Utc>> {
+    raw.as_deref()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|d| d.with_timezone(&Utc))
+}
+
+/// Inserts or updates a graduated job definition while preserving existing schedule/run state
+/// if already registered and not explicitly overridden.
+pub fn upsert_graduated_job(db_path: &Path, job: &GraduatedJob) -> Result<(), String> {
+    let conn = open_initialized_db(db_path)?;
+    conn.execute(
+        "INSERT INTO graduated_jobs (
+            slug, bundle_dir, schedule_cron, schedule_label,
+            baseline_cost_usd, baseline_tokens, status, created_at,
+            last_run_at, last_exit_code, last_error_excerpt
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(slug) DO UPDATE SET
+            bundle_dir = excluded.bundle_dir,
+            schedule_cron = COALESCE(excluded.schedule_cron, graduated_jobs.schedule_cron),
+            schedule_label = COALESCE(excluded.schedule_label, graduated_jobs.schedule_label),
+            baseline_cost_usd = excluded.baseline_cost_usd,
+            baseline_tokens = excluded.baseline_tokens,
+            status = excluded.status",
+        params![
+            job.slug,
+            job.bundle_dir,
+            job.schedule_cron,
+            job.schedule_label,
+            job.baseline_cost_usd,
+            job.baseline_tokens as i64,
+            job.status.as_str(),
+            job.created_at.to_rfc3339(),
+            job.last_run_at.map(|t| t.to_rfc3339()),
+            job.last_exit_code,
+            job.last_error_excerpt,
+        ],
+    )
+    .map_err(|e| format!("upsert graduated job: {e}"))?;
+    Ok(())
+}
+
+/// Fetches a single graduated job by slug.
+pub fn get_graduated_job(db_path: &Path, slug: &str) -> Result<Option<GraduatedJob>, String> {
+    let conn = open_initialized_db(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT slug, bundle_dir, schedule_cron, schedule_label,
+                    baseline_cost_usd, baseline_tokens, status, created_at,
+                    last_run_at, last_exit_code, last_error_excerpt
+             FROM graduated_jobs WHERE slug = ?1",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut rows = stmt
+        .query_map(params![slug], |r| {
+            let status_raw: String = r.get(6)?;
+            let created_raw: String = r.get(7)?;
+            Ok(GraduatedJob {
+                slug: r.get(0)?,
+                bundle_dir: r.get(1)?,
+                schedule_cron: r.get(2)?,
+                schedule_label: r.get(3)?,
+                baseline_cost_usd: r.get(4)?,
+                baseline_tokens: r.get::<_, i64>(5)?.max(0) as u64,
+                status: JobStatus::parse(&status_raw),
+                created_at: parse_rfc3339_utc(Some(created_raw)).unwrap_or_else(Utc::now),
+                last_run_at: parse_rfc3339_utc(r.get(8)?),
+                last_exit_code: r.get(9)?,
+                last_error_excerpt: r.get(10)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    match rows.next() {
+        Some(Ok(job)) => Ok(Some(job)),
+        Some(Err(e)) => Err(e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// Updates the schedule expression and human-readable label for a graduated job.
+pub fn update_job_schedule(
+    db_path: &Path,
+    slug: &str,
+    cron: Option<&str>,
+    label: Option<&str>,
+) -> Result<(), String> {
+    let conn = open_initialized_db(db_path)?;
+    let updated = conn
+        .execute(
+            "UPDATE graduated_jobs SET schedule_cron = ?2, schedule_label = ?3 WHERE slug = ?1",
+            params![slug, cron, label],
+        )
+        .map_err(|e| format!("update job schedule: {e}"))?;
+    if updated == 0 {
+        return Err(format!("graduated job `{slug}` not found"));
+    }
+    Ok(())
+}
+
+/// Sets the health status of a graduated job (e.g., resuming after repair or pausing).
+pub fn set_job_status(db_path: &Path, slug: &str, status: JobStatus) -> Result<(), String> {
+    let conn = open_initialized_db(db_path)?;
+    let updated = conn
+        .execute(
+            "UPDATE graduated_jobs SET status = ?2, last_error_excerpt = CASE WHEN ?2 = 'healthy' THEN NULL ELSE last_error_excerpt END WHERE slug = ?1",
+            params![slug, status.as_str()],
+        )
+        .map_err(|e| format!("set job status: {e}"))?;
+    if updated == 0 {
+        return Err(format!("graduated job `{slug}` not found"));
+    }
+    Ok(())
+}
+
+/// Records a deterministic execution of a graduated job and updates its latest health status.
+pub fn record_job_run(db_path: &Path, run: &JobRunRecord) -> Result<(), String> {
+    let mut conn = open_initialized_db(db_path)?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO job_runs (
+            slug, started_at, duration_ms, exit_code, success,
+            avoided_cost_usd, avoided_tokens, stderr_excerpt
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            run.slug,
+            run.started_at.to_rfc3339(),
+            run.duration_ms as i64,
+            run.exit_code,
+            i64::from(run.success),
+            run.avoided_cost_usd,
+            run.avoided_tokens as i64,
+            run.stderr_excerpt,
+        ],
+    )
+    .map_err(|e| format!("insert job run: {e}"))?;
+
+    let next_status = if run.success {
+        JobStatus::Healthy
+    } else {
+        JobStatus::NeedsRepair
+    };
+    tx.execute(
+        "UPDATE graduated_jobs
+         SET last_run_at = ?2,
+             last_exit_code = ?3,
+             last_error_excerpt = ?4,
+             status = ?5
+         WHERE slug = ?1",
+        params![
+            run.slug,
+            run.started_at.to_rfc3339(),
+            run.exit_code,
+            if run.success { None } else { run.stderr_excerpt.as_deref() },
+            next_status.as_str(),
+        ],
+    )
+    .map_err(|e| format!("update job after run: {e}"))?;
+
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Loads all graduated jobs with aggregated run counts, streaks, and cumulative avoided spend.
+pub fn load_graduated_job_summaries(db_path: &Path) -> Result<Vec<GraduatedJobSummary>, String> {
+    if !db_path.is_file() {
+        return Ok(Vec::new());
+    }
+    let conn = open_initialized_db(db_path)?;
+    let mut job_stmt = conn
+        .prepare(
+            "SELECT slug, bundle_dir, schedule_cron, schedule_label,
+                    baseline_cost_usd, baseline_tokens, status,
+                    last_run_at, last_exit_code, last_error_excerpt
+             FROM graduated_jobs
+             ORDER BY created_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let jobs: Vec<(
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        f64,
+        u64,
+        JobStatus,
+        Option<DateTime<Utc>>,
+        Option<i32>,
+        Option<String>,
+    )> = job_stmt
+        .query_map([], |r| {
+            let status_raw: String = r.get(6)?;
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get::<_, i64>(5)?.max(0) as u64,
+                JobStatus::parse(&status_raw),
+                parse_rfc3339_utc(r.get(7)?),
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .collect();
+
+    let mut run_stmt = conn
+        .prepare(
+            "SELECT success, avoided_cost_usd, avoided_tokens
+             FROM job_runs
+             WHERE slug = ?1
+             ORDER BY id DESC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut summaries = Vec::with_capacity(jobs.len());
+    for (
+        slug,
+        bundle_dir,
+        schedule_cron,
+        schedule_label,
+        baseline_cost_usd,
+        baseline_tokens,
+        status,
+        last_run_at,
+        last_exit_code,
+        last_error_excerpt,
+    ) in jobs
+    {
+        let mut total_runs: u64 = 0;
+        let mut successful_runs: u64 = 0;
+        let mut streak_runs: u64 = 0;
+        let mut streak_open = true;
+        let mut total_avoided_cost_usd: f64 = 0.0;
+        let mut total_avoided_tokens: u64 = 0;
+
+        let rows = run_stmt
+            .query_map(params![&slug], |r| {
+                Ok((
+                    r.get::<_, i64>(0)? != 0,
+                    r.get::<_, f64>(1)?,
+                    r.get::<_, i64>(2)?.max(0) as u64,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+
+        for (ok, saved_usd, saved_tok) in rows.flatten() {
+            total_runs += 1;
+            if ok {
+                successful_runs += 1;
+                total_avoided_cost_usd += saved_usd;
+                total_avoided_tokens += saved_tok;
+                if streak_open {
+                    streak_runs += 1;
+                }
+            } else {
+                streak_open = false;
+            }
+        }
+
+        summaries.push(GraduatedJobSummary {
+            slug,
+            bundle_dir,
+            schedule_cron,
+            schedule_label,
+            status,
+            total_runs,
+            successful_runs,
+            streak_runs,
+            baseline_cost_usd,
+            baseline_tokens,
+            total_avoided_cost_usd: (total_avoided_cost_usd * 100.0).round() / 100.0,
+            total_avoided_tokens,
+            last_run_at,
+            last_exit_code,
+            last_error_excerpt,
+        });
+    }
+
+    Ok(summaries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,5 +577,83 @@ mod tests {
         let loaded = load_all_from_conn(&conn).unwrap();
         assert_eq!(loaded.invocations.len(), 0);
         assert_eq!(loaded.redacted_secrets, 0);
+    }
+
+    #[test]
+    fn tracks_graduated_job_runs_streaks_and_repair_transitions() {
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("telemetry.db");
+
+        let job = GraduatedJob {
+            slug: "ci-triage".to_string(),
+            bundle_dir: "/tmp/.hotpath/skills/ci-triage".to_string(),
+            schedule_cron: Some("0 9 * * 1-5".to_string()),
+            schedule_label: Some("Mon–Fri 09:00".to_string()),
+            baseline_cost_usd: 0.42,
+            baseline_tokens: 38_200,
+            status: JobStatus::Healthy,
+            created_at: Utc::now(),
+            last_run_at: None,
+            last_exit_code: None,
+            last_error_excerpt: None,
+        };
+        upsert_graduated_job(&db, &job).unwrap();
+
+        for _ in 0..3 {
+            record_job_run(
+                &db,
+                &JobRunRecord {
+                    slug: "ci-triage".to_string(),
+                    started_at: Utc::now(),
+                    duration_ms: 820,
+                    exit_code: 0,
+                    success: true,
+                    avoided_cost_usd: 0.42,
+                    avoided_tokens: 38_200,
+                    stderr_excerpt: None,
+                },
+            )
+            .unwrap();
+        }
+
+        let summaries = load_graduated_job_summaries(&db).unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].status, JobStatus::Healthy);
+        assert_eq!(summaries[0].total_runs, 3);
+        assert_eq!(summaries[0].streak_runs, 3);
+        assert!((summaries[0].total_avoided_cost_usd - 1.26).abs() < 0.01);
+        assert_eq!(summaries[0].total_avoided_tokens, 114_600);
+
+        // Simulate drift failure on Day 14 -> NeedsRepair & streak resets to 0
+        record_job_run(
+            &db,
+            &JobRunRecord {
+                slug: "ci-triage".to_string(),
+                started_at: Utc::now(),
+                duration_ms: 410,
+                exit_code: 5,
+                success: false,
+                avoided_cost_usd: 0.0,
+                avoided_tokens: 0,
+                stderr_excerpt: Some("jq: error: Cannot iterate over null".to_string()),
+            },
+        )
+        .unwrap();
+
+        let after_fail = load_graduated_job_summaries(&db).unwrap();
+        assert_eq!(after_fail[0].status, JobStatus::NeedsRepair);
+        assert_eq!(after_fail[0].streak_runs, 0);
+        assert_eq!(after_fail[0].last_exit_code, Some(5));
+        assert!(after_fail[0]
+            .last_error_excerpt
+            .as_deref()
+            .unwrap()
+            .contains("jq: error"));
+
+        // Resume after repair -> Healthy
+        set_job_status(&db, "ci-triage", JobStatus::Healthy).unwrap();
+        let resumed = get_graduated_job(&db, "ci-triage").unwrap().unwrap();
+        assert_eq!(resumed.status, JobStatus::Healthy);
+        assert!(resumed.last_error_excerpt.is_none());
     }
 }

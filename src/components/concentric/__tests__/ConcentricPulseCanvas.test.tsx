@@ -118,6 +118,13 @@ describe("InsightDrawer", () => {
     await waitFor(() => {
       expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("pg-migration-check");
     });
+    expect(screen.getByTestId("graduated-jobs-section")).toHaveTextContent("Running on Hotpath");
+    expect(screen.getByTestId("graduated-job-ci-triage")).toHaveTextContent("Healthy");
+    expect(screen.getByTestId("graduated-job-ci-triage")).toHaveTextContent("Mon–Fri 09:00");
+    expect(screen.getByTestId("graduated-job-nightly-schema-audit")).toHaveTextContent("Needs Repair");
+    expect(screen.getByTestId("graduated-job-nightly-schema-audit")).toHaveTextContent(
+      "hotpath repair nightly-schema-audit"
+    );
     expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("18 unused tools");
     expect(screen.getByTestId("drawer-panel-hotpaths")).toHaveTextContent("Read-only");
 

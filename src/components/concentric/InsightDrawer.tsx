@@ -508,12 +508,103 @@ function HotPathsPanel({
   const deadTools = report.installed_tools
     .filter((t) => t.policy === "prune")
     .slice(0, 4);
+  const graduatedJobs = report.graduated_jobs ?? [];
   const topCmd = report.hot_paths[0]
     ? `hotpath promote ${report.hot_paths[0].slug}`
-    : "hotpath prune --dry-run";
+    : "hotpath capture --last-session --test";
 
   return (
     <div data-testid="drawer-panel-hotpaths" className="space-y-6">
+      {graduatedJobs.length > 0 && (
+        <section
+          data-testid="graduated-jobs-section"
+          className="space-y-3 border-b border-white/[0.06] pb-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+              Running on Hotpath
+            </h2>
+            <span className="mono text-[10px] text-emerald-400">
+              {report.total_zero_token_runs} runs · {formatUsd(report.total_avoided_cost_usd)} saved
+            </span>
+          </div>
+
+          <div className="mono flex items-center justify-between rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-3 py-2 text-[11px]">
+            <span className="text-slate-300">Zero-token runs</span>
+            <span className="text-emerald-300">
+              {formatCompactTokens(report.total_avoided_tokens)} tok avoided · $0.00
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {graduatedJobs.map((job) => {
+              const isRepair = job.status === "needs_repair";
+              const isPaused = job.status === "paused";
+              const actionCmd = isRepair
+                ? `hotpath repair ${job.slug}`
+                : `hotpath run ${job.slug}`;
+              return (
+                <div
+                  key={job.slug}
+                  data-testid={`graduated-job-${job.slug}`}
+                  className={`space-y-1.5 rounded-lg border px-3 py-2.5 ${
+                    isRepair
+                      ? "border-amber-400/30 bg-amber-400/[0.05]"
+                      : "border-white/[0.07] bg-white/[0.02]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mono truncate text-[12px] font-medium text-white">
+                      {job.slug}
+                    </span>
+                    <span
+                      className={`mono shrink-0 rounded border px-1.5 py-0.5 text-[9px] uppercase tracking-wider ${
+                        isRepair
+                          ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
+                          : isPaused
+                            ? "border-white/15 bg-white/5 text-slate-400"
+                            : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                      }`}
+                    >
+                      {isRepair ? "Needs Repair" : isPaused ? "Paused" : "Healthy"}
+                    </span>
+                  </div>
+
+                  <div className="mono flex items-center justify-between text-[10px] text-slate-400">
+                    <span>
+                      {job.schedule_label ?? "Manual"} · {job.streak_runs}× streak
+                    </span>
+                    <span className="text-emerald-400">
+                      {formatUsd(job.total_avoided_cost_usd)} saved
+                    </span>
+                  </div>
+
+                  {isRepair && job.last_error_excerpt && (
+                    <p className="mono truncate text-[10px] text-amber-200/80">
+                      {job.last_error_excerpt}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <code className="mono truncate text-[10px] text-slate-300">
+                      <span className="text-cyan-400">$ </span>
+                      {actionCmd}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => onCopyCommand(actionCmd)}
+                      className="mono shrink-0 rounded border border-white/[0.12] px-1.5 py-0.5 text-[9px] text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300"
+                    >
+                      {copiedCmd === actionCmd ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
