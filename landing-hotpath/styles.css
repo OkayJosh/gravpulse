@@ -26,18 +26,33 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; background: var(--bg); color: var(--fg); }
-body {
-  font-family: var(--sans);
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+  scroll-behavior: smooth;
   background: var(--bg);
   color: var(--fg);
+}
+body {
+  font-family: var(--sans);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
 a { color: inherit; text-decoration: none; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.container { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); position: relative; z-index: 2; }
+.container { max-width: var(--max); width: 100%; margin: 0 auto; padding: 0 var(--gutter); position: relative; z-index: 2; }
+main, section, .hero-inner, .term-window, .term-body, .term-left, .term-right, .step-card, .calc-panel, .calc-result, .price-card, .faq-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+}
 
 /* Floating Glass Pill Navbar */
 .nav-wrap {
@@ -364,6 +379,8 @@ h1 {
   align-items: center;
   gap: 12px;
   margin-top: 26px;
+  max-width: 100%;
+  overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
   border-radius: 12px;
@@ -493,7 +510,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .bill-val.before { color: var(--dim); text-decoration: line-through; font-size: 24px; }
 
 /* Compare Table */
-.compare-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px; overflow: hidden; }
+.compare-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; background: var(--surface); }
 .compare-table th, .compare-table td { text-align: left; padding: 15px 16px; border-bottom: 1px solid var(--hairline); }
 .compare-table th { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--dim); }
 .compare-table td.hl { color: var(--cyan); font-weight: 500; }
@@ -535,4 +552,15 @@ footer { padding: 34px 0; color: var(--dim); font-size: 13px; }
   .nav-links { display: none; }
   .term-body, .steps-grid, .calc-grid, .pricing-grid, .faq-list { grid-template-columns: 1fr; }
   .term-left { border-right: 0; border-bottom: 1px solid var(--hairline); }
+}
+@media (max-width: 640px) {
+  :root { --gutter: 16px; }
+  .nav-pill { gap: 12px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); }
+  .hero { padding: 108px 0 64px; }
+  .term-top { flex-wrap: wrap; }
+  .term-path { display: none; }
+  .term-left { padding: 16px; font-size: 11.5px; }
+  .term-foot { flex-direction: column; align-items: flex-start; }
+  .showcase-caption { flex-direction: column; align-items: flex-start; }
+  section.section { padding: 64px 0; }
 }

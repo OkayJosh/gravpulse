@@ -4,13 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>Hotpath — Your agent solves it once. Hotpath turns it into a skill.</title>
-  <meta name="description" content="Local-first AI agent hot-path analyzer, script-to-skill compiler, context-window pruner, and skill profile manager for Antigravity, Claude Code, Codex CLI, and Cursor." />
+  <title>Hotpath — Stop paying AI agents to repeat yesterday's work.</title>
+  <meta name="description" content="Your coding agents burn tokens re-deriving the same scripts and loading unused MCP tools and skills on every prompt. Hotpath compiles repeated commands into tested skills and trims dead weight locally." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Hotpath" />
   <meta property="og:url" content="https://hotpath.etentlabs.com/" />
-  <meta property="og:title" content="Hotpath — Your agent solves it once. Hotpath turns it into a skill." />
-  <meta property="og:description" content="Compile repeated Antigravity, Claude Code, Codex CLI, and Cursor scripts into tested skills, prune dead MCP schemas and unused skills, and run 100% locally." />
+  <meta property="og:title" content="Hotpath — Stop paying AI agents to repeat yesterday's work." />
+  <meta property="og:description" content="Stop paying coding agents to rewrite the same scripts and haul unused MCP tools into every prompt. Turn repeated work into tested skills and reclaim thousands of tokens locally." />
   <meta property="og:image" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=2" />
   <meta property="og:image:secure_url" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=2" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -32,7 +32,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=2" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="nav-wrap">
@@ -57,10 +57,10 @@
     <section class="hero">
       <canvas id="dot-plane" aria-hidden="true"></canvas>
       <div class="container hero-inner">
-        <div class="eyebrow"><span class="dot"></span>Cut repeated agent work &amp; bloated system prompts</div>
-        <h1>Your agent solves it once. Hotpath turns it into a skill.</h1>
+        <div class="eyebrow"><span class="dot"></span>Stop paying AI agents to repeat work &amp; load unused tools</div>
+        <h1>Your agents burn tokens repeating yesterday's work.</h1>
         <p class="hero-sub">
-          Compiles repeated Antigravity, Claude Code, Codex CLI, and Cursor scripts into tested skills, prunes dead-weight MCP schemas and unused skills from your system prompt, and runs 100% locally.
+          Every week your coding agents re-derive the same scripts from scratch—and haul 20+ unused MCP tools and skills into every single prompt. Hotpath turns repeated commands into one-command skills and strips dead weight from your context window, 100% locally.
         </p>
 
         <div class="hero-actions">
@@ -108,9 +108,9 @@
     <section class="section" id="demo">
       <div class="container">
         <div class="section-kicker">44-Second Walkthrough</div>
-        <h2>Watch Hotpath in action.</h2>
+        <h2>See how much of your agent spend is pure waste.</h2>
         <p class="section-lead">
-          See how Hotpath turns repeated agent scripts into tested skills and trims unused MCP servers and idle skills in under a minute.
+          Watch how Hotpath catches repeated ad-hoc commands, locks them into tested skills, and unloads unused MCP servers and idle skills in under a minute.
         </p>
 
         <div class="showcase-frame">
@@ -134,9 +134,9 @@
     <section class="section" id="screens">
       <div class="container">
         <div class="section-kicker">Product Surfaces</div>
-        <h2>Inspect the live execution layer.</h2>
+        <h2>Find the scripts and tools quietly draining your tokens.</h2>
         <p class="section-lead">
-          Run Hotpath in your terminal, open the local <span class="mono">127.0.0.1:4190</span> studio with <span class="mono">hotpath report --web</span>, or inspect Hot Paths read-only inside GravPulse Desktop.
+          Stop guessing why your context window fills up or why agents get stuck in retry loops. Inspect every repeated command and idle tool in your terminal, local web UI, or GravPulse Desktop.
         </p>
 
         <div class="showcase-tabs" role="tablist">
@@ -160,28 +160,28 @@
     <section class="section" id="how">
       <div class="container">
         <div class="section-kicker">Closed-Loop Workflow</div>
-        <h2>How it works, in three steps.</h2>
+        <h2>Stop repeating yourself, in three steps.</h2>
         <p class="section-lead">
-          No rewrite, no cloud proxy, no vendor lock-in. Hotpath turns live agent behavior into Git-reviewable skills and lean system prompts.
+          No rewrite, no cloud proxy, no vendor lock-in. Turn chaotic agent sessions into deterministic skills and lean system prompts.
         </p>
 
         <div class="steps-grid">
           <div class="step-card">
-            <span class="step-num">01 · OBSERVE</span>
-            <h3>Surface repeated scripts &amp; dead tools</h3>
-            <p>Reads local Antigravity, Claude Code, Codex, and MCP logs into an incremental SQLite cache—clustering repeated shell commands via SimHash and auditing every installed MCP server, skill, and rule file.</p>
+            <span class="step-num">01 · CATCH THE WASTE</span>
+            <h3>See what your agents keep rewriting</h3>
+            <p>Scans local Antigravity, Claude Code, Codex, and MCP logs to show which ad-hoc scripts fail and repeat—and which installed tools burn prompt tokens with zero calls.</p>
             <div class="step-code">$ hotpath report --web</div>
           </div>
           <div class="step-card">
-            <span class="step-num">02 · PROMOTE</span>
-            <h3>Compile hot paths into tested skills</h3>
-            <p>Scaffolds a versioned <span class="mono">.hotpath/skills/&lt;slug&gt;/</span> bundle (<span class="mono">SKILL.md</span>, <span class="mono">run.sh</span>, <span class="mono">test.sh</span>, <span class="mono">manifest.json</span>), runs syntax and smoke tests, and syncs across harnesses.</p>
+            <span class="step-num">02 · LOCK IT IN</span>
+            <h3>Turn working fixes into tested skills</h3>
+            <p>Instead of paying the model to rediscover the same flags tomorrow, compile the pattern into a versioned <span class="mono">.hotpath/skills/</span> bundle with smoke tests synced across every harness.</p>
             <div class="step-code">$ hotpath promote cluster-01 --test</div>
           </div>
           <div class="step-card">
-            <span class="step-num">03 · PRUNE &amp; PROFILE</span>
-            <h3>Keep system prompts razor-lean</h3>
-            <p>Defers unused MCP schemas with <span class="mono">defer_loading: true</span>, reversibly parks 0-call skills into <span class="mono">~/.hotpath/skill-library/</span>, and lets you switch named skill profiles on demand.</p>
+            <span class="step-num">03 · CUT CONTEXT BLOAT</span>
+            <h3>Unload tools your agents never touch</h3>
+            <p>Defers unused MCP schemas with <span class="mono">defer_loading: true</span>, reversibly parks 0-call skills into <span class="mono">~/.hotpath/skill-library/</span>, and switches task-specific skill profiles on demand.</p>
             <div class="step-code">$ hotpath archive unused &amp;&amp; hotpath profile apply demo</div>
           </div>
         </div>
@@ -234,11 +234,12 @@
     <section class="section" id="compare">
       <div class="container">
         <div class="section-kicker">Positioning</div>
-        <h2>How Hotpath compares.</h2>
+        <h2>Why dashboards and registries don't fix the waste.</h2>
         <p class="section-lead">
-          MCP registries list what exists; observability platforms dump raw traces. Hotpath closes the loop between live execution and reusable skills.
+          MCP registries list what exists; observability tools dump raw traces after the money is gone. Hotpath removes the waste at the source.
         </p>
 
+        <div class="table-scroll">
         <table class="compare-table">
           <thead>
             <tr>
@@ -281,6 +282,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
     </section>
 
