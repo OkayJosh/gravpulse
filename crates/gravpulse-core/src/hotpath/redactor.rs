@@ -77,7 +77,7 @@ fn looks_like_url_with_creds(token: &str) -> Option<String> {
     let scheme = &token[..scheme_end];
     let after_at = &rest[at_pos + 1..];
     let host_end = after_at
-        .find(|c| c == '/' || c == '?' || c == ':')
+        .find(['/', '?', ':'])
         .unwrap_or(after_at.len());
     let tail = &after_at[host_end..];
     Some(format!("{scheme}://[REDACTED_CREDS]@[REDACTED_HOST]{tail}"))

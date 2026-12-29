@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  DEMO_HOTPATH_REPORT,
   DEMO_SNAPSHOT,
   type TelemetryGateway,
 } from "@/application/telemetry/gateway";
@@ -15,6 +16,7 @@ describe("useTelemetry", () => {
 
     const mockGateway: TelemetryGateway = {
       fetchSnapshot: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
+      fetchHotPathReport: vi.fn().mockResolvedValue(DEMO_HOTPATH_REPORT),
       savePricingOverride: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
       subscribe: vi.fn().mockImplementation(async (cb) => {
         listener = cb;
@@ -50,6 +52,7 @@ describe("useTelemetry", () => {
       fetchSnapshot: vi
         .fn()
         .mockRejectedValue(new Error("conversations directory not found")),
+      fetchHotPathReport: vi.fn().mockResolvedValue(DEMO_HOTPATH_REPORT),
       savePricingOverride: vi.fn().mockResolvedValue(DEMO_SNAPSHOT),
       subscribe: vi.fn().mockResolvedValue(() => {}),
     };

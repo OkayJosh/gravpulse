@@ -25,7 +25,7 @@ pub fn build_hotpath_report(
     let cutoff = Utc::now() - Duration::days(i64::from(window_days));
     let filtered: Vec<ToolInvocation> = invocations
         .iter()
-        .filter(|inv| inv.timestamp.map_or(true, |ts| ts >= cutoff))
+        .filter(|inv| inv.timestamp.is_none_or(|ts| ts >= cutoff))
         .cloned()
         .collect();
 
