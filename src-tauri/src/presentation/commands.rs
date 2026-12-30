@@ -92,7 +92,7 @@ pub async fn save_pricing_override(
             PricingRate {
                 input_uncached_per_m: input_per_m,
                 input_cached_per_m: cached_per_m,
-                output_per_m: output_per_m,
+                output_per_m,
             },
         )?;
         let pricing_catalog = load_default_pricing_catalog();
