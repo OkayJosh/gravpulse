@@ -225,7 +225,7 @@ impl ModelId {
     }
 }
 
-/// Decodes `%XX` percent-encoding (e.g. `MBA%20project` -> `MBA project`).
+/// Decodes `%XX` percent-encoding (e.g. `my%20project` -> `my project`).
 fn percent_decode(raw: &str) -> String {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -254,8 +254,8 @@ fn hex_val(b: u8) -> Option<u8> {
 }
 
 /// Normalizes a filesystem path or `file://` workspace URI into a concise repository label
-/// (e.g. `/home/josh/scarlet-worktrees/fix/apps/desktop` -> `scarlet`,
-/// `/home/josh/dependly-monorepo/dependlyapi` -> `dependly-monorepo`).
+/// (e.g. `/home/alice/editor-worktrees/fix/apps/desktop` -> `editor`,
+/// `/home/alice/payments-monorepo/api` -> `payments-monorepo`).
 pub fn normalize_project_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let decoded = percent_decode(
@@ -693,26 +693,26 @@ mod tests {
     #[test]
     fn normalizes_project_names_across_providers() {
         assert_eq!(
-            normalize_project_name("file:///home/okayjosh/expedier").as_deref(),
-            Some("expedier")
+            normalize_project_name("file:///home/alice/acme-app").as_deref(),
+            Some("acme-app")
         );
         assert_eq!(
-            normalize_project_name("/home/okayjosh/scarlet-worktrees/fedora-linux/apps/desktop")
+            normalize_project_name("/home/alice/editor-worktrees/fedora-linux/apps/desktop")
                 .as_deref(),
-            Some("scarlet")
+            Some("editor")
         );
         assert_eq!(
-            normalize_project_name("/home/okayjosh/dependly-monorepo/dependlyapi").as_deref(),
-            Some("dependly-monorepo")
+            normalize_project_name("/home/alice/payments-monorepo/api").as_deref(),
+            Some("payments-monorepo")
         );
         assert_eq!(
-            normalize_project_name("/home/okayjosh/Documents/antigravity/zealous-goodall")
+            normalize_project_name("/home/alice/Documents/antigravity/zealous-goodall")
                 .as_deref(),
             Some("zealous-goodall")
         );
         assert_eq!(
-            normalize_project_name("file:///home/okayjosh/MBA%20project").as_deref(),
-            Some("MBA project")
+            normalize_project_name("file:///home/alice/my%20project").as_deref(),
+            Some("my project")
         );
         assert_eq!(normalize_project_name(""), None);
     }
