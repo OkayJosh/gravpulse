@@ -106,25 +106,25 @@
 
     <section class="section" id="demo">
       <div class="container">
-        <div class="section-kicker">44-Second Walkthrough</div>
-        <h2>See how much of your agent spend is pure waste.</h2>
+        <div class="section-kicker">42-Second Story Walkthrough</div>
+        <h2>Your agent shouldn't bill you twice for the same workflow.</h2>
         <p class="section-lead">
-          Watch how Hotpath catches repeated ad-hoc commands, locks them into tested skills, and unloads unused MCP servers and idle skills in under a minute.
+          See how Hotpath captures a working agent session into a tested local job, runs it every day after for $0 and 0 tokens, wakes your agent only on drift, and strips dead MCP/skill weight.
         </p>
 
         <div class="showcase-frame">
           <video id="demo-video" controls playsinline preload="metadata" poster="./assets/og-card.jpg?v=3" style="display:block;width:100%;height:auto;background:#05070c">
-            <source src="./assets/hotpath-story-demo.mp4" type="video/mp4" />
+            <source src="./assets/hotpath-story-demo.mp4?v=2" type="video/mp4" />
           </video>
           <div class="showcase-caption" style="flex-wrap:wrap">
             <div class="showcase-tabs" style="margin:0">
               <button type="button" class="showcase-tab active" data-seek="0">0:00 Pain Hook</button>
-              <button type="button" class="showcase-tab" data-seek="6.1">0:06 Observe</button>
-              <button type="button" class="showcase-tab" data-seek="15.6">0:15 Promote</button>
-              <button type="button" class="showcase-tab" data-seek="24.9">0:25 Prune &amp; Profile</button>
-              <button type="button" class="showcase-tab" data-seek="36.0">0:36 Payoff</button>
+              <button type="button" class="showcase-tab" data-seek="5.2">0:05 Capture Once</button>
+              <button type="button" class="showcase-tab" data-seek="14.5">0:14 Run &amp; Schedule</button>
+              <button type="button" class="showcase-tab" data-seek="24.5">0:24 Repair &amp; Prune</button>
+              <button type="button" class="showcase-tab" data-seek="35.8">0:36 Payoff</button>
             </div>
-            <code>44s · 1080p · 100% local</code>
+            <code>42s · 1080p · 100% local</code>
           </div>
         </div>
       </div>
@@ -133,9 +133,9 @@
     <section class="section" id="screens">
       <div class="container">
         <div class="section-kicker">Product Surfaces</div>
-        <h2>Find the scripts and tools quietly draining your tokens.</h2>
+        <h2>See what you automated away—and what's still draining prompts.</h2>
         <p class="section-lead">
-          Stop guessing why your context window fills up or why agents get stuck in retry loops. Inspect every repeated command and idle tool in your terminal, local web UI, or GravPulse Desktop.
+          Track graduated zero-token jobs, streaks, and dollars saved alongside repeated shell clusters and dead-weight MCP tools in your terminal, local web UI, or GravPulse Desktop.
         </p>
 
         <div class="showcase-tabs" role="tablist">
@@ -250,16 +250,28 @@
           </thead>
           <tbody>
             <tr>
-              <td>Captures ad-hoc shell &amp; script dark matter</td>
-              <td class="hl">SimHash clusters &amp; templates</td>
-              <td>Static packages only</td>
-              <td>Unstructured raw spans</td>
+              <td>Runs graduated workflows with 0 LLM tokens ($0.00)</td>
+              <td class="hl">Native local execution + ROI ledger</td>
+              <td>No</td>
+              <td>No</td>
             </tr>
             <tr>
-              <td>Compiles repeated runs into tested skills</td>
-              <td class="hl">One-command SKILL.md + run.sh + test.sh</td>
-              <td>Manual authoring</td>
+              <td>OS-native scheduling with zero background daemon</td>
+              <td class="hl">systemd user timer / launchd</td>
               <td>No</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Escalates back to agent only on drift</td>
+              <td class="hl">Redacted diff prompt + smoke-test resume</td>
+              <td>No</td>
+              <td>Alerts only</td>
+            </tr>
+            <tr>
+              <td>Captures ad-hoc shell &amp; script dark matter</td>
+              <td class="hl">Session capture + SimHash clusters</td>
+              <td>Static packages only</td>
+              <td>Unstructured raw spans</td>
             </tr>
             <tr>
               <td>Prunes dead MCP schemas &amp; parks unused skills</td>
@@ -298,10 +310,10 @@
             <div class="price-tier">Local CLI</div>
             <div class="price-amount">$0 <span>/ forever</span></div>
             <ul class="price-list">
+              <li>Zero-token <span class="mono">capture</span>, <span class="mono">run</span>, <span class="mono">schedule</span> &amp; <span class="mono">repair</span></li>
               <li>Native 3.4 MB Rust binary (Linux, macOS, Windows)</li>
               <li>Antigravity, Claude Code, Codex &amp; Cursor analytics</li>
-              <li>Local web studio (<span class="mono">hotpath report --web</span>)</li>
-              <li>Skill promotion, pruning &amp; reversible profiles</li>
+              <li>Local web studio, skill pruning &amp; reversible profiles</li>
             </ul>
             <a href="https://github.com/OkayJosh/hotpath-releases/releases" class="btn-secondary" target="_blank" rel="noreferrer">Download free CLI</a>
           </div>
@@ -340,7 +352,7 @@
         <div class="faq-list">
           <div class="faq-item">
             <h3>Does Hotpath send my code or secrets to the cloud?</h3>
-            <p>Never. Hotpath v0.2 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
+            <p>Never. Hotpath v0.3 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
           </div>
           <div class="faq-item">
             <h3>Does pruning delete my MCP servers or SKILL.md files?</h3>
@@ -380,6 +392,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

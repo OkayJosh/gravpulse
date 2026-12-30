@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Atomically bumps GravPulse version across:
+ * Atomically bumps the unified GravPulse + Hotpath version across:
+ *   - Cargo.toml ([workspace.package] -> gravpulse-core, hotpath-cli, src-tauri)
  *   - package.json
- *   - src-tauri/Cargo.toml
+ *   - packages/hotpath-npm/package.json
  *   - src-tauri/tauri.conf.json
  *
  * Usage:
  *   npm run release:bump -- patch
  *   npm run release:bump -- minor
  *   npm run release:bump -- major
- *   npm run release:bump -- 0.2.0
+ *   npm run release:bump -- 0.3.0
  */
 
 import fs from "node:fs";
@@ -18,7 +19,8 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkgPath = path.join(root, "package.json");
-const cargoPath = path.join(root, "src-tauri", "Cargo.toml");
+const hotpathNpmPkgPath = path.join(root, "packages", "hotpath-npm", "package.json");
+const cargoPath = path.join(root, "Cargo.toml");
 const tauriConfPath = path.join(root, "src-tauri", "tauri.conf.json");
 
 const arg = process.argv[2]?.trim();
@@ -60,26 +62,38 @@ if (arg === "patch") {
 pkg.version = nextVersion;
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
 
-// 2. Update src-tauri/tauri.conf.json
+// 2. Update packages/hotpath-npm/package.json
+const hotpathNpmPkg = JSON.parse(fs.readFileSync(hotpathNpmPkgPath, "utf8"));
+hotpathNpmPkg.version = nextVersion;
+fs.writeFileSync(
+  hotpathNpmPkgPath,
+  `${JSON.stringify(hotpathNpmPkg, null, 2)}\n`,
+  "utf8"
+);
+
+// 3. Update src-tauri/tauri.conf.json
 const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, "utf8"));
 tauriConf.version = nextVersion;
 fs.writeFileSync(tauriConfPath, `${JSON.stringify(tauriConf, null, 2)}\n`, "utf8");
 
-// 3. Update [package] version in src-tauri/Cargo.toml
+// 4. Update [workspace.package] version in Cargo.toml
 const cargoToml = fs.readFileSync(cargoPath, "utf8");
 const updatedCargo = cargoToml.replace(
   /^version = "[^"]+"$/m,
   `version = "${nextVersion}"`
 );
 if (updatedCargo === cargoToml && current !== nextVersion) {
-  console.error("Failed to locate version field in src-tauri/Cargo.toml");
+  console.error("Failed to locate version field in Cargo.toml");
   process.exit(1);
 }
 fs.writeFileSync(cargoPath, updatedCargo, "utf8");
 
-console.log(`Bumped GravPulse version: ${current} -> ${nextVersion}`);
+console.log(`Bumped unified GravPulse + Hotpath version: ${current} -> ${nextVersion}`);
 console.log("\nNext steps to publish the release:");
-console.log(`  git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json`);
+console.log(
+  `  git add Cargo.toml package.json packages/hotpath-npm/package.json src-tauri/tauri.conf.json`
+);
 console.log(`  git commit -m "chore(release): bump version to v${nextVersion}"`);
 console.log(`  git tag v${nextVersion}`);
+console.log(`  git tag hotpath-v${nextVersion}`);
 console.log(`  git push origin main --tags`);

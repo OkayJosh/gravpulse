@@ -1,6 +1,6 @@
 [package]
 name = "gravpulse-core"
-version = "0.3.0"
+version.workspace = true
 description = "Shared local-first AI coding telemetry, tool-invocation extraction, secret redaction, and hot-path clustering engine for GravPulse and Hotpath."
 authors = ["Etentlabs", "GravPulse Contributors"]
 license = "MIT"

@@ -1,6 +1,6 @@
 [package]
 name = "hotpath-cli"
-version = "0.2.0"
+version.workspace = true
 description = "Local-first AI agent hot-path analyzer, script-to-skill compiler, and context-window pruner."
 authors = ["Etentlabs"]
 license = "MIT"

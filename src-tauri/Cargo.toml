@@ -1,6 +1,6 @@
 [package]
 name = "gravpulse"
-version = "0.2.5"
+version.workspace = true
 description = "Minimalist borderless Tauri v2 desktop app visualizing Antigravity AI token telemetry as pulsing concentric rings."
 authors = ["GravPulse Contributors"]
 license = "MIT"

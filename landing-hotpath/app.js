@@ -241,7 +241,7 @@
       scheduleNext();
     });
   }
-  playDemo("report");
+  playDemo("capture");
 
   // 2b. Story Demo Video Chapter Seek Pills
   const demoVideo = document.getElementById("demo-video");
@@ -286,12 +286,12 @@
     gravpulse: {
       src: "./assets/gravpulse-drawer.jpg?v=2",
       alt: "GravPulse v0.3 Hot Paths Drawer",
-      desc: "Read-only Hot Paths discovery built into GravPulse Desktop alongside your live concentric token rings.",
-      cmd: "GravPulse Desktop v0.3 (Read-Only)",
+      desc: "See graduated zero-token jobs, streaks, and cumulative dollars saved alongside your live concentric token rings in GravPulse Desktop.",
+      cmd: "GravPulse Desktop v0.3 (Graduated Jobs + Savings)",
     },
   };
 
-  const tabs = document.querySelectorAll(".showcase-tab");
+  const tabs = document.querySelectorAll("[data-shot]");
   const img = document.getElementById("showcase-img");
   const desc = document.getElementById("showcase-desc");
   const cmd = document.getElementById("showcase-cmd");
