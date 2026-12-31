@@ -91,97 +91,121 @@
 
   // 2. Interactive Hero Terminal + Step-Trace Inspector
   const demos = {
+    audit: {
+      title: "audit · 10s",
+      status: "● -$54.30/mo found",
+      statusWarn: true,
+      note: "Real anonymized audit card · 100% local SQLite · 0 cloud uploads · 1,896 secrets redacted",
+      lines: [
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath report --card</span>',
+        '<span class="t-prompt">╭──────────────────────────────────────────────────────────────╮</span>',
+        '<span class="t-prompt">│</span> <span class="t-cmd">HOTPATH AI WASTE AUDIT</span> · fintech-api        · 14d window      <span class="t-prompt">│</span>',
+        '<span class="t-prompt">├──────────────────────────────────────────────────────────────┤</span>',
+        '<span class="t-prompt">│</span> Dead MCP/Skill Tax : <span class="t-warn">-16,479 tok/turn</span> (<span class="t-ok">-$49.44/mo</span>) [23 dead] <span class="t-prompt">│</span>',
+        '<span class="t-prompt">│</span> 0-Token Jobs Saved : <span class="t-ok">$4.62</span> (2 runs · 0 LLM tokens)           <span class="t-prompt">│</span>',
+        '<span class="t-prompt">│</span> Est. Monthly Waste : <span class="t-err">-$54.30/mo</span> reclaimable locally          <span class="t-prompt">│</span>',
+        '<span class="t-prompt">│</span> <span class="t-ok">100% local</span> · 1,896 secrets redacted · 0 cloud uploads        <span class="t-prompt">│</span>',
+        '<span class="t-prompt">╰──────────────────────────────────────────────────────────────╯</span>',
+      ],
+      steps: [
+        { label: "scan 4 harnesses", badge: "0.4s", cls: "cyan" },
+        { label: "redact secrets", badge: "1,896 scrubbed", cls: "violet" },
+        { label: "dead MCP tax", badge: "-16.5k tok", cls: "amber" },
+        { label: "graduated ROI", badge: "$2.31/run", cls: "emerald" },
+      ],
+    },
     capture: {
       title: "capture · day 1",
       status: "● tests pass",
       statusWarn: false,
-      note: "Your agent figures it out once · Hotpath compiles a tested bundle + baseline cost",
+      note: "Distills exploratory chatter into clean parameterized steps & guards mutating commands",
       lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath capture --last-session --name ci-triage --test</span>',
-        '<span class="t-ok">✓</span> Captured 3 step(s) from Claude Code session <span class="t-dim">sess-ci-01</span>',
-        '<span class="t-ok">✓</span> Created <span class="t-cmd">.hotpath/skills/ci-triage/{SKILL.md,run.sh,test.sh,manifest.json}</span>',
-        '<span class="t-ok">✓</span> Baseline agent cost recorded: <span class="t-warn">$0.42 / run</span> (38,200 tokens)',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath capture --distill --name prod-auth-triage --test</span>',
+        '<span class="t-ok">✓</span> Distilled <span class="t-cmd">19 → 4 step(s)</span> from Antigravity session <span class="t-dim">a644956f</span>',
+        '<span class="t-warn">!</span> Guarded 1 mutating command with <span class="t-cmd">[HOTPATH GUARD]</span>',
+        '<span class="t-ok">✓</span> Baseline agent cost recorded: <span class="t-warn">$2.31 / run</span> (6.1M tokens)',
         '<span class="t-ok">✓</span> bash -n syntax check &amp; smoke test passed',
         ' ',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath schedule ci-triage --cron "0 9 * * 1-5"</span>',
-        '<span class="t-ok">✓</span> Scheduled ci-triage (Mon–Fri 09:00) via native OS timer · <span class="t-prompt">$0.00 / run</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath schedule prod-auth-triage --cron "0 * * * *"</span>',
+        '<span class="t-ok">✓</span> Scheduled hourly via native OS timer · <span class="t-prompt">$0.00 / run</span>',
       ],
       steps: [
-        { label: "extract session", badge: "3 steps", cls: "cyan" },
-        { label: "redact secrets", badge: "0 leaks", cls: "violet" },
+        { label: "distill session", badge: "19 → 4 steps", cls: "cyan" },
+        { label: "safety guard", badge: "0 mutations", cls: "violet" },
         { label: "smoke test", badge: "pass", cls: "emerald" },
-        { label: "native OS timer", badge: "09:00 M–F", cls: "emerald" },
+        { label: "native OS timer", badge: "hourly $0", cls: "emerald" },
       ],
     },
     run: {
       title: "run · days 2–13",
       status: "● 0 tokens",
       statusWarn: false,
-      note: "Executes deterministically with zero LLM calls and logs avoided spend to GravPulse",
+      note: "Supports --dry-run (untouched ROI), typed params, OS keychain secrets & hotpath logs",
       lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run ci-triage</span>',
-        '<span class="t-dim">Posted morning CI &amp; PR digest (2 failing checks, 1 stale PR)</span>',
-        '<span class="t-ok">✓</span> ci-triage completed in 0.82s · <span class="t-prompt">0 tokens · $0.00</span> <span class="t-dim">(saved ~$0.42 · 38,200 tok)</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run prod-auth-triage --window-hours 12</span>',
+        '<span class="t-dim">PROD signup blocks: 5× SIGNUP_DEVICE_CAP_HIT · 0 trip switches</span>',
+        '<span class="t-ok">✓</span> prod-auth-triage completed in 19.3s · <span class="t-prompt">0 tokens · $0.00</span> <span class="t-dim">(saved ~$2.31)</span>',
         ' ',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath report --days 14</span>',
-        '<span class="t-dim">RUNNING ON HOTPATH (0-TOKEN JOBS) · 12 runs · $5.04 saved</span>',
-        '<span class="t-prompt">ci-triage</span>          <span class="t-ok">● healthy</span>   Mon–Fri 09:00    12×   <span class="t-ok">$5.04</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath list</span>',
+        '<span class="t-prompt">prod-auth-triage</span>   <span class="t-ok">● healthy</span>   hourly          12×   <span class="t-ok">$27.72</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath logs prod-auth-triage</span>',
+        '<span class="t-ok">✓</span> 2026-12-31 09:59 UTC  exit=0  19.37s  saved=$2.31',
       ],
       steps: [
-        { label: "run.sh locally", badge: "0.82s", cls: "cyan" },
+        { label: "typed params", badge: "--window-hours", cls: "cyan" },
         { label: "LLM calls", badge: "0 tokens", cls: "emerald" },
         { label: "update streak", badge: "12× pass", cls: "violet" },
-        { label: "GravPulse ROI", badge: "$5.04 saved", cls: "emerald" },
+        { label: "avoided spend", badge: "$27.72 saved", cls: "emerald" },
       ],
     },
     repair: {
       title: "repair · day 14 drift",
       status: "● escalate once",
       statusWarn: true,
-      note: "Wakes the agent only when an API or schema changes, then returns to $0.00 runs",
+      note: "Pings desktop/Slack on failure, hands your agent only the redacted diff, then resumes $0 runs",
       lines: [
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run ci-triage</span>',
-        '<span class="t-err">✗</span> ci-triage failed (exit 5) — marked <span class="t-warn">needs_repair</span>',
-        '<span class="t-dim">jq: error: Cannot iterate over null (upstream field renamed)</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath run prod-auth-triage</span>',
+        '<span class="t-err">✗</span> prod-auth-triage failed (exit 5) — marked <span class="t-warn">needs_repair</span>',
+        '<span class="t-dim">→ Sent desktop + Slack alert with redacted stderr excerpt</span>',
         ' ',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair ci-triage</span>',
-        '<span class="t-dim">→ Emitted redacted repair prompt (run.sh + test.sh + stderr diff)</span>',
-        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair ci-triage --resume</span>',
-        '<span class="t-ok">✓</span> Smoke test passed — ci-triage is back to <span class="t-ok">healthy</span> ($0.00 runs resumed)',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair prod-auth-triage</span>',
+        '<span class="t-dim">→ Emitted minimal repair prompt (run.sh + test.sh + stderr diff)</span>',
+        '<span class="t-prompt">$</span> <span class="t-cmd">hotpath repair prod-auth-triage --resume</span>',
+        '<span class="t-ok">✓</span> Smoke test passed — back to <span class="t-ok">healthy</span> ($0.00 runs resumed)',
       ],
       steps: [
         { label: "catch drift", badge: "exit 5", cls: "amber" },
-        { label: "redact stderr", badge: "safe diff", cls: "cyan" },
+        { label: "notify user", badge: "Slack/desktop", cls: "cyan" },
         { label: "agent patches", badge: "1 line", cls: "violet" },
         { label: "resume $0 runs", badge: "healthy", cls: "emerald" },
       ],
     },
     prune: {
       title: "prune · 30d",
-      status: "● -13.6k tok",
+      status: "● -16.5k tok",
       statusWarn: true,
-      note: "Non-destructive: writes .bak backup, sets defer_loading: true, and parks unused skills",
+      note: "Exact token counts from local MCP schemas (`~` = estimate) · already-deferred servers excluded",
       lines: [
         '<span class="t-prompt">$</span> <span class="t-cmd">hotpath prune --days 30 --dry-run</span>',
-        '<span class="t-dim">41 installed tools, skills &amp; rule files audited</span>',
-        'mcp:google-kubernetes-engine    0 calls   <span class="t-warn">1,223 tok</span>   <span class="t-err">→ prune</span>',
-        'mcp:elasticsearch-mcp-server    0 calls   <span class="t-warn">1,200 tok</span>   <span class="t-err">→ prune</span>',
-        'mcp:postgres                    0 calls   <span class="t-warn">1,200 tok</span>   <span class="t-err">→ prune</span>',
-        'skill:cloudflare                0 calls     <span class="t-warn">260 tok</span>   <span class="t-err">→ prune</span>',
+        '<span class="t-dim">48 installed tools, skills &amp; rule files audited</span>',
+        'mcp:google-kubernetes-engine    0 calls   <span class="t-warn"> 5,899 tok</span>   <span class="t-err">→ prune</span>',
+        'mcp:elasticsearch-mcp-server    0 calls   <span class="t-warn">~1,200 tok</span>   <span class="t-err">→ prune</span>',
+        'mcp:postgres                    0 calls   <span class="t-warn">~1,200 tok</span>   <span class="t-err">→ prune</span>',
+        'mcp:stripe                      0 calls   <span class="t-dim"> 2,140 tok</span>   <span class="t-dim">deferred</span>',
         ' ',
-        '<span class="t-ok">Reclaimed: -13,683 tokens/turn · Est. savings: -$41.05/mo</span>',
+        '<span class="t-ok">Reclaimed (eager unused only): -16,479 tok/turn · -$49.44/mo</span>',
       ],
       steps: [
-        { label: "audit MCP schemas", badge: "9 unused", cls: "amber" },
-        { label: "audit local skills", badge: "11 unused", cls: "amber" },
-        { label: "check rule files", badge: "healthy", cls: "cyan" },
-        { label: "defer_loading", badge: "-13.6k tok", cls: "emerald" },
+        { label: "exact schemas", badge: "disk JSON", cls: "cyan" },
+        { label: "alias matching", badge: "0 false flags", cls: "violet" },
+        { label: "skip deferred", badge: "honest ROI", cls: "emerald" },
+        { label: "reclaim eager", badge: "-16.5k tok", cls: "emerald" },
       ],
     },
   };
 
-  const demoOrder = ["capture", "run", "repair", "prune"];
-  let activeDemo = "capture";
+  const demoOrder = ["audit", "capture", "run", "repair", "prune"];
+  let activeDemo = "audit";
   let autoTimer = null;
   let paused = false;
   const termWindow = document.querySelector(".term-window");
@@ -241,7 +265,7 @@
       scheduleNext();
     });
   }
-  playDemo("capture");
+  playDemo("audit");
 
   // 2b. Story Demo Video Chapter Seek Pills
   const demoVideo = document.getElementById("demo-video");

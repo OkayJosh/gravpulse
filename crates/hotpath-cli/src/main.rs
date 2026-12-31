@@ -33,7 +33,7 @@ const RESET: &str = "\x1b[0m";
 
 fn print_help() {
     println!(
-        "{BOLD}{CYAN}hotpath{RESET} v{} — Local-first AI agent hot-path analyzer, skill compiler & context pruner\n",
+        "{BOLD}{CYAN}hotpath{RESET} v{} — Cut AI coding bills: graduate repeat agent work to $0 jobs & prune dead MCP tax\n",
         env!("CARGO_PKG_VERSION")
     );
     println!("USAGE:");
@@ -62,6 +62,7 @@ fn print_help() {
     println!("  --min-runs <N>     Minimum invocations to surface a hot path (default: 2)");
     println!("  --name <slug>      Override generated skill slug on promote/capture");
     println!("  --distill          Distill exploratory session chatter into clean parameterized steps");
+    println!("  --last-session     Explicitly target the latest local agent session (default on capture)");
     println!("  --interactive      Interactively choose which captured steps to include");
     println!("  --card             Emit a compact, screenshot-ready audit summary card in `report`");
     println!("  --targets <list>   Comma-separated sync targets (default: claude,cursor,agents)");
@@ -149,7 +150,33 @@ fn cmd_init(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn print_viral_audit_card(report: &HotPathReport, repo_label: &str) {
+const CARD_INNER_WIDTH: usize = 66;
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for nc in chars.by_ref() {
+                if nc.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn card_row(styled_inner: &str) -> String {
+    let visible_len = strip_ansi(styled_inner).chars().count();
+    let pad = CARD_INNER_WIDTH.saturating_sub(visible_len);
+    format!("{CYAN}│{RESET}{styled_inner}{}{CYAN}│{RESET}", " ".repeat(pad))
+}
+
+fn format_viral_audit_card(report: &HotPathReport, repo_label: &str) -> String {
     let monthly_loop_waste: f64 = report
         .hot_paths
         .iter()
@@ -157,61 +184,63 @@ fn print_viral_audit_card(report: &HotPathReport, repo_label: &str) {
         .map(|c| c.estimated_monthly_savings_usd)
         .sum();
     let total_monthly_waste = report.estimated_monthly_prompt_savings_usd + monthly_loop_waste;
+    let bar = "─".repeat(CARD_INNER_WIDTH);
+    let repo_short: String = repo_label.chars().take(18).collect();
 
-    println!();
-    println!("{CYAN}╭──────────────────────────────────────────────────────────────────╮{RESET}");
-    println!(
-        "{CYAN}│{RESET} {BOLD}HOTPATH AI WASTE AUDIT{RESET}  ·  {:<18}  ·  {:>2}d window      {CYAN}│{RESET}",
-        repo_label.chars().take(18).collect::<String>(),
-        report.window_days
-    );
-    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
-    println!(
-        "{CYAN}│{RESET}  Dead MCP/Skill Tax : {YELLOW}-{:<6} tok/turn{RESET}  ({GREEN}-${:<6.2}/mo{RESET})  [{:>2} unused] {CYAN}│{RESET}",
+    let mut lines = Vec::with_capacity(14);
+    lines.push(format!("{CYAN}╭{bar}╮{RESET}"));
+    lines.push(card_row(&format!(
+        " {BOLD}HOTPATH AI WASTE AUDIT{RESET}  ·  {:<18}  ·  {:>2}d window",
+        repo_short, report.window_days
+    )));
+    lines.push(format!("{CYAN}├{bar}┤{RESET}"));
+    lines.push(card_row(&format!(
+        "  Dead MCP/Skill Tax : {YELLOW}-{} tok/turn{RESET} ({GREEN}-${:.2}/mo{RESET}) [{} unused]",
         report.reclaimable_tokens_per_turn,
         report.estimated_monthly_prompt_savings_usd,
         report.dead_tool_count
-    );
-    println!(
-        "{CYAN}│{RESET}  0-Token Jobs Saved : {GREEN}${:<8.2}{RESET}  ({:>4} runs · 0 LLM tokens)       {CYAN}│{RESET}",
-        report.total_avoided_cost_usd,
-        report.total_zero_token_runs
-    );
-    println!(
-        "{CYAN}│{RESET}  Est. Monthly Waste : {RED}-${:<8.2}/mo{RESET} reclaimable locally           {CYAN}│{RESET}",
+    )));
+    lines.push(card_row(&format!(
+        "  0-Token Jobs Saved : {GREEN}${:.2}{RESET} ({} runs · 0 LLM tokens)",
+        report.total_avoided_cost_usd, report.total_zero_token_runs
+    )));
+    lines.push(card_row(&format!(
+        "  Est. Monthly Waste : {RED}-${:.2}/mo{RESET} reclaimable locally",
         total_monthly_waste
-    );
-    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
-    println!(
-        "{CYAN}│{RESET}  {DIM}TOP 3 REPEATED AGENT LOOPS{RESET}                                      {CYAN}│{RESET}"
-    );
+    )));
+    lines.push(format!("{CYAN}├{bar}┤{RESET}"));
+    lines.push(card_row(&format!("  {DIM}TOP 3 REPEATED AGENT LOOPS{RESET}")));
     if report.hot_paths.is_empty() {
-        println!(
-            "{CYAN}│{RESET}  {DIM}(No repeated loops >= min-runs in this window){RESET}                  {CYAN}│{RESET}"
-        );
+        lines.push(card_row(&format!(
+            "  {DIM}(No repeated loops >= min-runs in this window){RESET}"
+        )));
     } else {
         for (i, c) in report.hot_paths.iter().take(3).enumerate() {
             let slug: String = c.slug.chars().take(28).collect();
-            println!(
-                "{CYAN}│{RESET}  {}. {:<28} {:>4}×  retry {:>3.0}%  ${:>7.2}      {CYAN}│{RESET}",
+            lines.push(card_row(&format!(
+                "  {}. {:<28} {:>4}×  retry {:>3.0}%  ${:>7.2}",
                 i + 1,
                 slug,
                 c.invocations,
                 c.retry_rate,
                 c.attributed_cost_usd
-            );
+            )));
         }
     }
-    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
-    println!(
-        "{CYAN}│{RESET}  {GREEN}100% local{RESET} · {:>4} secrets redacted · 0 cloud uploads             {CYAN}│{RESET}",
+    lines.push(format!("{CYAN}├{bar}┤{RESET}"));
+    lines.push(card_row(&format!(
+        "  {GREEN}100% local{RESET} · {} secrets redacted · 0 cloud uploads",
         report.total_redacted_secrets
-    );
-    println!(
-        "{CYAN}│{RESET}  {DIM}Run yours in 10s: npx @etentlabs/hotpath report --card{RESET}          {CYAN}│{RESET}"
-    );
-    println!("{CYAN}╰──────────────────────────────────────────────────────────────────╯{RESET}");
-    println!();
+    )));
+    lines.push(card_row(&format!(
+        "  {DIM}Run yours in 10s: hotpath.etentlabs.com · hotpath report --card{RESET}"
+    )));
+    lines.push(format!("{CYAN}╰{bar}╯{RESET}"));
+    lines.join("\n")
+}
+
+fn print_viral_audit_card(report: &HotPathReport, repo_label: &str) {
+    println!("\n{}\n", format_viral_audit_card(report, repo_label));
 }
 
 fn cmd_report(args: &[String]) -> ExitCode {
@@ -548,7 +577,7 @@ fn cmd_prune(args: &[String]) -> ExitCode {
         report.reclaimable_tokens_per_turn, report.estimated_monthly_prompt_savings_usd
     );
     println!(
-        "{DIM}Note: exact counts are measured from local MCP tool schemas; `~` indicates estimate; `deferred` tools are excluded from reclaimable savings.{RESET}"
+        "{DIM}Note: exact counts are measured from local MCP schemas (Antigravity lazy servers pay full schema cost only when called); `~` indicates estimate; `deferred` tools are excluded.{RESET}"
     );
     ExitCode::SUCCESS
 }
@@ -854,7 +883,12 @@ fn cmd_profile(args: &[String]) -> ExitCode {
 }
 
 fn cmd_capture(args: &[String]) -> ExitCode {
-    let session_id = parse_str_flag(args, "--session");
+    let last_session = has_flag(args, "--last-session");
+    let session_id = if last_session {
+        None
+    } else {
+        parse_str_flag(args, "--session")
+    };
     let override_name = parse_str_flag(args, "--name");
     let run_tests = has_flag(args, "--test");
     let distill = has_flag(args, "--distill");
@@ -1374,6 +1408,55 @@ fn main() -> ExitCode {
             eprintln!("{RED}Unknown command:{RESET} {other}\n");
             print_help();
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gravpulse_core::hotpath::entities::HotPathCluster;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn audit_card_borders_align_across_variable_widths() {
+        let report = HotPathReport {
+            window_days: 14,
+            total_tool_invocations: 500,
+            total_shell_invocations: 120,
+            total_redacted_secrets: 1896,
+            hot_paths: vec![HotPathCluster {
+                cluster_id: "cluster-01".to_string(),
+                slug: "very-long-slug-name-exceeding-28-chars".to_string(),
+                normalized_template: "gcloud logging read".to_string(),
+                invocations: 31,
+                error_count: 0,
+                retry_rate: 0.0,
+                attributed_cost_usd: 12.44,
+                estimated_monthly_savings_usd: 24.88,
+                provider_counts: BTreeMap::new(),
+                provider_costs_usd: BTreeMap::new(),
+                parameters: Vec::new(),
+                sample_commands: Vec::new(),
+            }],
+            installed_tools: Vec::new(),
+            dead_tool_count: 23,
+            reclaimable_tokens_per_turn: 17259,
+            estimated_monthly_prompt_savings_usd: 51.78,
+            graduated_jobs: Vec::new(),
+            total_zero_token_runs: 12,
+            total_avoided_cost_usd: 27.72,
+            total_avoided_tokens: 73_945_476,
+        };
+
+        let rendered = format_viral_audit_card(&report, "expedier-production-repo");
+        for line in rendered.lines() {
+            let plain = strip_ansi(line);
+            assert_eq!(
+                plain.chars().count(),
+                CARD_INNER_WIDTH + 2,
+                "misaligned audit card row: {plain}"
+            );
         }
     }
 }

@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Hotpath — Your agent does the job once. Hotpath runs it every day after.</title>
-  <meta name="description" content="Your agent figures out a workflow once. Hotpath compiles it into a tested local job, runs it every day after for $0 and 0 tokens, escalates to the agent only on drift, and prunes dead MCP/skill weight." />
+  <meta name="description" content="Cut AI coding bills locally. Audit dead MCP prompt tax in 10 seconds, graduate repeated agent workflows into $0 zero-token scheduled jobs, and wake your agent only on drift." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Hotpath" />
   <meta property="og:url" content="https://hotpath.etentlabs.com/" />
   <meta property="og:title" content="Hotpath — Your agent does the job once. Hotpath runs it every day after." />
-  <meta property="og:description" content="Compile working agent sessions into tested zero-token jobs, schedule them natively with no daemon, escalate to your agent only when something breaks, and prune unused MCP/skill weight locally." />
+  <meta property="og:description" content="Audit dead MCP prompt tax in 10 seconds, graduate working agent sessions into $0 zero-token jobs, get alerted on drift, and sync across Claude Code, Cursor, Codex &amp; Antigravity." />
   <meta property="og:image" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
   <meta property="og:image:secure_url" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Hotpath — Local-first AI agent skill compiler and context-window pruner by Etentlabs" />
+  <meta property="og:image:alt" content="Hotpath — Cut AI coding bills by graduating repeat agent workflows to $0 jobs and pruning dead MCP prompt tax" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Hotpath — Your agent does the job once. Hotpath runs it every day after." />
-  <meta name="twitter:description" content="Capture a working agent session into a tested zero-token job, schedule it locally with no daemon, repair only on drift, and prune dead MCP/skill weight." />
+  <meta name="twitter:description" content="Audit dead MCP prompt tax in 10 seconds, graduate working agent sessions into $0 zero-token jobs, get alerted on drift, and keep every byte local." />
   <meta name="twitter:image" content="https://hotpath.etentlabs.com/assets/og-card.jpg?v=3" />
-  <meta name="twitter:image:alt" content="Hotpath — Local-first AI agent skill compiler and context-window pruner by Etentlabs" />
+  <meta name="twitter:image:alt" content="Hotpath — Cut AI coding bills by graduating repeat agent workflows to $0 jobs and pruning dead MCP prompt tax" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#05070c" />
   <link rel="canonical" href="https://hotpath.etentlabs.com/" />
@@ -63,28 +63,29 @@
         </p>
 
         <div class="hero-actions">
-          <a href="https://github.com/OkayJosh/hotpath-releases/releases" class="btn-primary" target="_blank" rel="noreferrer">Download free CLI →</a>
-          <a href="#calculator" class="btn-secondary">Estimate monthly bill</a>
+          <a href="https://github.com/OkayJosh/hotpath-releases/releases" class="btn-primary" target="_blank" rel="noreferrer">Audit my AI waste (free CLI) →</a>
+          <a href="#calculator" class="btn-secondary">Estimate team bill waste</a>
         </div>
-        <div class="hero-meta">3.4 MB Rust binary · Zero daemon · Antigravity, Claude Code, Codex CLI, Cursor &amp; stdio MCP</div>
+        <div class="hero-meta">~4 MB Rust binary · Zero daemon · 100% local SQLite · Antigravity, Claude Code, Codex CLI, Cursor &amp; stdio MCP</div>
 
         <!-- Interactive Live Terminal + Step-Trace Inspector -->
         <div class="term-window" aria-label="Interactive Hotpath CLI demo">
           <div class="term-top">
             <div class="term-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
             <div class="term-tabs" role="tablist">
-              <button type="button" class="term-tab active" data-demo="capture">capture</button>
+              <button type="button" class="term-tab active" data-demo="audit">audit</button>
+              <button type="button" class="term-tab" data-demo="capture">capture</button>
               <button type="button" class="term-tab" data-demo="run">run</button>
               <button type="button" class="term-tab" data-demo="repair">repair</button>
               <button type="button" class="term-tab" data-demo="prune">prune</button>
             </div>
-            <span class="term-path">~/projects/gravpulse · zsh</span>
+            <span class="term-path">~/projects/fintech-api · zsh</span>
           </div>
           <div class="term-body">
             <div class="term-left" id="term-output"></div>
             <div class="term-right">
               <div class="trace-head">
-                <span id="trace-title" style="color:var(--fg)">report</span>
+                <span id="trace-title" style="color:var(--fg)">audit · 10s</span>
                 <span id="trace-status" class="trace-pill">● 100% local</span>
               </div>
               <div class="trace-steps" id="trace-steps"></div>
@@ -98,7 +99,7 @@
 
         <div class="install-bar">
           <span style="color:var(--cyan)">$</span>
-          <span id="install-cmd">npx @etentlabs/hotpath init</span>
+          <span id="install-cmd">curl -fsSL https://hotpath.etentlabs.com/install.sh | sh &amp;&amp; hotpath report --card</span>
           <button type="button" id="copy-install">Copy</button>
         </div>
       </div>
@@ -139,10 +140,10 @@
         </p>
 
         <div class="showcase-tabs" role="tablist">
-          <button type="button" class="showcase-tab active" data-shot="cli">CLI Report TUI</button>
-          <button type="button" class="showcase-tab" data-shot="promote">Skill Promotion</button>
-          <button type="button" class="showcase-tab" data-shot="prune">Context Pruner</button>
-          <button type="button" class="showcase-tab" data-shot="sync">Harness Sync</button>
+          <button type="button" class="showcase-tab active" data-shot="cli">Waste Audit TUI</button>
+          <button type="button" class="showcase-tab" data-shot="promote">Graduate to $0 Job</button>
+          <button type="button" class="showcase-tab" data-shot="prune">MCP Tax Pruner</button>
+          <button type="button" class="showcase-tab" data-shot="sync">Cross-Harness Sync</button>
           <button type="button" class="showcase-tab" data-shot="gravpulse">GravPulse Desktop</button>
         </div>
 
@@ -166,22 +167,22 @@
 
         <div class="steps-grid">
           <div class="step-card">
-            <span class="step-num">01 · DO IT ONCE &amp; CAPTURE</span>
-            <h3>Compile a working session into a tested job</h3>
-            <p>Let your agent figure out the workflow once—then capture the redacted steps, smoke test, and baseline cost into a versioned <span class="mono">.hotpath/skills/</span> bundle.</p>
-            <div class="step-code">$ hotpath capture --last-session --name ci-triage --test</div>
+            <span class="step-num">01 · AUDIT &amp; DISTILL ONCE</span>
+            <h3>Turn a noisy session into a clean $0 job</h3>
+            <p>See your exact waste in 10s with <span class="mono">hotpath report --card</span>, then distill a working session into a parameterized, smoke-tested bundle. <span class="mono">[HOTPATH GUARD]</span> automatically comments out mutating commands like <span class="mono">git push</span> or <span class="mono">rm -rf</span>.</p>
+            <div class="step-code">$ hotpath capture --distill --name prod-auth-triage --test</div>
           </div>
           <div class="step-card">
-            <span class="step-num">02 · RUN EVERY DAY ($0.00)</span>
-            <h3>Execute &amp; schedule with zero LLM tokens</h3>
-            <p>Run directly or install a native OS timer (zero daemon). Every run logs avoided spend and tokens to <span class="mono">~/.hotpath/telemetry.db</span> and shows up in GravPulse Desktop.</p>
-            <div class="step-code">$ hotpath schedule ci-triage --cron "0 9 * * 1-5"</div>
+            <span class="step-num">02 · RUN &amp; SCHEDULE ($0.00)</span>
+            <h3>Zero tokens, zero daemon, native alerts</h3>
+            <p>Execute with typed flags and OS keychain secrets, inspect output from any folder via <span class="mono">hotpath list / show / logs</span>, and get desktop or Slack alerts only if a scheduled run fails or drifts.</p>
+            <div class="step-code">$ hotpath schedule prod-auth-triage --cron "0 * * * *"</div>
           </div>
           <div class="step-card">
-            <span class="step-num">03 · ESCALATE ON DRIFT &amp; PRUNE</span>
+            <span class="step-num">03 · REPAIR ON DRIFT &amp; PRUNE</span>
             <h3>Wake the agent only when something breaks</h3>
-            <p>If an upstream API changes, <span class="mono">hotpath repair</span> hands your agent only the failing diff—and <span class="mono">hotpath prune</span> strips dead MCP tools and idle skills from your prompts.</p>
-            <div class="step-code">$ hotpath repair ci-triage &amp;&amp; hotpath prune --apply</div>
+            <p>When an upstream API or log format changes, <span class="mono">hotpath repair</span> hands your agent only the redacted diff—while <span class="mono">hotpath prune</span> measures real MCP schemas and strips unused eager prompt weight.</p>
+            <div class="step-code">$ hotpath repair prod-auth-triage &amp;&amp; hotpath prune --apply</div>
           </div>
         </div>
       </div>
@@ -189,10 +190,10 @@
 
     <section class="section" id="calculator">
       <div class="container">
-        <div class="section-kicker">Context &amp; Replay Economics</div>
+        <div class="section-kicker">AI Coding Bill Waste</div>
         <h2>Your agents redo the same work every day.</h2>
         <p class="section-lead">
-          Estimate what repeated ad-hoc scripts and unused MCP/skill schemas cost your team each month—and what Hotpath reclaims.
+          Estimate what repeated ad-hoc agent loops and unused eager MCP schemas cost your engineering team each month—then verify your real local number in 10 seconds.
         </p>
 
         <div class="calc-grid">
@@ -223,7 +224,10 @@
               </div>
             </div>
             <div class="mono" style="font-size:13px;color:var(--muted)">
-              Prompt tax cut: <strong id="out-tok" style="color:var(--cyan)">-14,400 tok/turn</strong> · Deterministic skill promotion + lazy MCP loading.
+              Prompt tax cut: <strong id="out-tok" style="color:var(--cyan)">-14,400 tok/turn</strong> · Zero-token job graduation + lazy MCP loading.
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">
+              Formula: 22 workdays/mo × $0.32/repeat run (85% graduated) + 1,000 turns/dev/mo × 800 tok/unused tool at $3/M tokens (90% deferred). Don't guess — measure your exact bill locally with <span class="mono">hotpath report --card</span>.
             </div>
           </div>
         </div>
@@ -268,14 +272,14 @@
               <td>Alerts only</td>
             </tr>
             <tr>
-              <td>Captures ad-hoc shell &amp; script dark matter</td>
-              <td class="hl">Session capture + SimHash clusters</td>
+              <td>Graduates repeated shell workflows with safety guards</td>
+              <td class="hl">Distilled capture + [HOTPATH GUARD] + SimHash clusters</td>
               <td>Static packages only</td>
               <td>Unstructured raw spans</td>
             </tr>
             <tr>
-              <td>Prunes dead MCP schemas &amp; parks unused skills</td>
-              <td class="hl">Reversible library &amp; profiles</td>
+              <td>Measures real MCP schema sizes &amp; prunes eager waste</td>
+              <td class="hl">Exact disk schema sizing, deferred awareness &amp; profiles</td>
               <td>No</td>
               <td>No</td>
             </tr>
@@ -310,12 +314,12 @@
             <div class="price-tier">Local CLI</div>
             <div class="price-amount">$0 <span>/ forever</span></div>
             <ul class="price-list">
-              <li>Zero-token <span class="mono">capture</span>, <span class="mono">run</span>, <span class="mono">schedule</span> &amp; <span class="mono">repair</span></li>
-              <li>Native 3.4 MB Rust binary (Linux, macOS, Windows)</li>
-              <li>Antigravity, Claude Code, Codex &amp; Cursor analytics</li>
-              <li>Local web studio, skill pruning &amp; reversible profiles</li>
+              <li>10-second <span class="mono">report --card</span> AI waste audit</li>
+              <li>Zero-token <span class="mono">capture --distill</span>, <span class="mono">run</span>, <span class="mono">schedule</span> &amp; <span class="mono">repair</span></li>
+              <li><span class="mono">[HOTPATH GUARD]</span>, keychain secrets &amp; desktop/Slack alerts</li>
+              <li>Cross-harness analytics (Antigravity, Claude, Codex, Cursor)</li>
             </ul>
-            <a href="https://github.com/OkayJosh/hotpath-releases/releases" class="btn-secondary" target="_blank" rel="noreferrer">Download free CLI</a>
+            <a href="https://github.com/OkayJosh/hotpath-releases/releases" class="btn-secondary" target="_blank" rel="noreferrer">Download free CLI (v0.3.1)</a>
           </div>
 
           <div class="price-card featured">
@@ -323,23 +327,23 @@
             <div class="price-amount">$40 <span>/ active dev / mo</span></div>
             <ul class="price-list">
               <li>Everything in Local CLI</li>
-              <li>Shared private Git-backed team skill registry</li>
-              <li>Cross-repo skill ROI &amp; retry attribution</li>
-              <li>Automated cross-harness manifest syncing</li>
+              <li>Shared private Git-backed team runbook registry</li>
+              <li>Org-wide avoided-spend ledger &amp; Slack drift alerts</li>
+              <li>7-day local pilot on 5–10 devs (0 cloud transcript uploads)</li>
             </ul>
-            <a href="mailto:hello@etentlabs.com?subject=Hotpath%20Team%20Early%20Access" class="btn-primary">Request Team Access →</a>
+            <a href="mailto:hello@etentlabs.com?subject=Hotpath%207-Day%20Team%20Spend%20Pilot" class="btn-primary">Start 7-Day Team Pilot →</a>
           </div>
 
           <div class="price-card">
-            <div class="price-tier">Enterprise</div>
+            <div class="price-tier">Enterprise Control Plane</div>
             <div class="price-amount">$50k+ <span>/ yr</span></div>
             <ul class="price-list">
-              <li>Capability-level RBAC &amp; approval gates</li>
-              <li>Sentinel PR review &amp; invariant enforcement</li>
+              <li>Full Etentlabs suite: Hotpath + GravPulse + Sentinel PR gates</li>
+              <li>Approved/signed runbooks, RBAC &amp; approval gates</li>
               <li>Tamper-evident audit logs &amp; SSO/SCIM</li>
-              <li>Self-hosted / VPC deployment</li>
+              <li>100% on-prem / VPC deployment for regulated teams</li>
             </ul>
-            <a href="mailto:hello@etentlabs.com?subject=Hotpath%20Enterprise%20Inquiry" class="btn-secondary">Talk to Etentlabs</a>
+            <a href="mailto:hello@etentlabs.com?subject=Hotpath%20Enterprise%207-Day%20Pilot" class="btn-secondary">Book 7-Day Enterprise Pilot</a>
           </div>
         </div>
       </div>
@@ -352,7 +356,11 @@
         <div class="faq-list">
           <div class="faq-item">
             <h3>Does Hotpath send my code or secrets to the cloud?</h3>
-            <p>Never. Hotpath v0.3 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span> and scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk.</p>
+            <p>Never. Hotpath v0.3.1 runs 100% locally in <span class="mono">~/.hotpath/telemetry.db</span>, scrubs API keys, Bearer tokens, DB URIs, and high-entropy secrets before writing to disk, and resolves job secrets from your OS keychain (<span class="mono">secret-tool</span> / macOS Keychain).</p>
+          </div>
+          <div class="faq-item">
+            <h3>How do I get notified when a scheduled job fails or drifts?</h3>
+            <p>Configure <span class="mono">notify</span> in <span class="mono">~/.hotpath/config.json</span> for native desktop alerts (<span class="mono">notify-send</span> / <span class="mono">osascript</span>) or a Slack/Discord webhook on non-zero exits, and inspect full redacted output anytime with <span class="mono">hotpath logs &lt;slug&gt;</span>.</p>
           </div>
           <div class="faq-item">
             <h3>Does pruning delete my MCP servers or SKILL.md files?</h3>
@@ -392,6 +400,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
