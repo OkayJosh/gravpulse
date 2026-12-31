@@ -1,6 +1,6 @@
 {
   "name": "@etentlabs/hotpath",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Local-first AI agent hot-path analyzer, script-to-skill compiler, and context-window pruner.",
   "license": "MIT",
   "repository": {

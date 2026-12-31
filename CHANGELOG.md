@@ -2,6 +2,21 @@
 
 All notable changes to **Hotpath CLI** and **GravPulse** are documented in this file.
 
+## [0.3.2] — 2026-12-31
+
+### Added
+- **Shareable Audit Card Image Export (`hotpath report --card --out <path>`)**:
+  - Exports a 1200×675 (16:9) dark-theme audit card directly to `.svg` (zero external dependencies) or `.png` (auto-detecting `rsvg-convert`, `resvg`, ImageMagick `magick`/`convert`, `inkscape`, or headless Chrome/Chromium).
+  - Passing `--out <path>` automatically implies `--card` and includes XML escaping for repo names and cluster slugs.
+- **POSIX One-Line Installer (`https://hotpath.etentlabs.com/install.sh`)**:
+  - Downloads the matching platform binary from `OkayJosh/hotpath-releases/releases/latest` into `~/.local/bin/hotpath` with zero Node/npm dependency.
+
+### Fixed
+- **Audit Card Terminal Border Alignment (`hotpath report --card`)**:
+  - Replaced hardcoded padding with ANSI-aware dynamic width calculation (`card_row`) so right-hand box borders align cleanly across arbitrary token/cost widths.
+- **CLI Flag & Copy Alignment**:
+  - Explicitly accepted `--last-session` on `hotpath capture`, updated the `--help` tagline to lead with cutting AI coding bills, and clarified Antigravity lazy-MCP schema note in `hotpath prune --dry-run`.
+
 ## [0.3.1] — 2026-12-31
 
 ### Added

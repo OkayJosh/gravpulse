@@ -9,8 +9,8 @@ mod wrap;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use gravpulse_core::hotpath::{build_hotpath_report, build_hotpath_report_with_jobs};
@@ -40,7 +40,7 @@ fn print_help() {
     println!("  hotpath <command> [options]\n");
     println!("COMMANDS:");
     println!("  init      Detect local harnesses, write ~/.hotpath/config.json, and populate SQLite cache");
-    println!("  report    Display Graduated Jobs, Top Hot Paths & Dead-Weight MCP Tools (--card | --web)");
+    println!("  report    Display Graduated Jobs, Top Hot Paths & Dead-Weight MCP Tools (--card | --out <file> | --web)");
     println!("  capture   Compile the last agent session into a tested zero-token job (--distill | --interactive)");
     println!("  run       Execute a graduated job with 0 LLM tokens (--dry-run | --<param> <val>)");
     println!("  list      List all graduated jobs, schedules, streaks, and bundle paths from any directory");
@@ -65,6 +65,7 @@ fn print_help() {
     println!("  --last-session     Explicitly target the latest local agent session (default on capture)");
     println!("  --interactive      Interactively choose which captured steps to include");
     println!("  --card             Emit a compact, screenshot-ready audit summary card in `report`");
+    println!("  --out <path>       Export the `report --card` graphic to an `.svg` or `.png` file");
     println!("  --targets <list>   Comma-separated sync targets (default: claude,cursor,agents)");
     println!("  --test             Run syntax & smoke test after promote/capture");
     println!("  --web              Serve local web report at http://127.0.0.1:4190");
@@ -243,11 +244,298 @@ fn print_viral_audit_card(report: &HotPathReport, repo_label: &str) {
     println!("\n{}\n", format_viral_audit_card(report, repo_label));
 }
 
+fn xml_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn render_audit_card_svg(report: &HotPathReport, repo_label: &str) -> String {
+    let monthly_loop_waste: f64 = report
+        .hot_paths
+        .iter()
+        .take(3)
+        .map(|c| c.estimated_monthly_savings_usd)
+        .sum();
+    let total_monthly_waste = report.estimated_monthly_prompt_savings_usd + monthly_loop_waste;
+    let repo_short: String = repo_label.chars().take(24).collect();
+    let repo_xml = xml_escape(&repo_short);
+
+    let mut loop_rows = String::new();
+    if report.hot_paths.is_empty() {
+        loop_rows.push_str(
+            r##"  <text x="86" y="420" fill="#64748b" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="18">(No repeated loops &gt;= min-runs in this window)</text>"##,
+        );
+    } else {
+        for (i, c) in report.hot_paths.iter().take(3).enumerate() {
+            let y = 396 + (i as u32) * 48;
+            let slug_short: String = c.slug.chars().take(34).collect();
+            let slug_xml = xml_escape(&slug_short);
+            let bg = if i % 2 == 0 {
+                format!(
+                    r##"  <rect x="74" y="{}" width="1052" height="40" rx="8" fill="#0f172a" fill-opacity="0.65"/>"##,
+                    y - 26
+                )
+            } else {
+                String::new()
+            };
+            loop_rows.push_str(&format!(
+                "{bg}\n  \
+                 <text x=\"92\" y=\"{y}\" fill=\"#22d3ee\" font-family=\"'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace\" font-size=\"17\" font-weight=\"600\">{rank}.</text>\n  \
+                 <text x=\"126\" y=\"{y}\" fill=\"#f1f5f9\" font-family=\"'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace\" font-size=\"17\">{slug_xml}</text>\n  \
+                 <text x=\"760\" y=\"{y}\" text-anchor=\"end\" fill=\"#e2e8f0\" font-family=\"'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace\" font-size=\"17\" font-weight=\"600\">{runs}×</text>\n  \
+                 <text x=\"920\" y=\"{y}\" text-anchor=\"end\" fill=\"#94a3b8\" font-family=\"'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace\" font-size=\"16\">retry {retry:.0}%</text>\n  \
+                 <text x=\"1104\" y=\"{y}\" text-anchor=\"end\" fill=\"#fbbf24\" font-family=\"'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace\" font-size=\"17\" font-weight=\"600\">${cost:.2}</text>\n",
+                rank = i + 1,
+                runs = c.invocations,
+                retry = c.retry_rate,
+                cost = c.attributed_cost_usd,
+            ));
+        }
+    }
+
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#05070c"/>
+      <stop offset="55%" stop-color="#070c17"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+    <radialGradient id="glow-cyan" cx="18%" cy="12%" r="55%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-violet" cx="85%" cy="88%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#bg-grad)"/>
+  <rect width="1200" height="675" fill="url(#glow-cyan)"/>
+  <rect width="1200" height="675" fill="url(#glow-violet)"/>
+
+  <!-- Main Card -->
+  <rect x="42" y="34" width="1116" height="607" rx="20" fill="#0b101b" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Top Bar -->
+  <circle cx="80" cy="74" r="6.5" fill="#f87171"/>
+  <circle cx="102" cy="74" r="6.5" fill="#fbbf24"/>
+  <circle cx="124" cy="74" r="6.5" fill="#34d399"/>
+  <text x="152" y="80" fill="#f8fafc" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="18" font-weight="700" letter-spacing="0.8">HOTPATH AI WASTE AUDIT</text>
+  <text x="456" y="80" fill="#475569" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="18">·</text>
+  <text x="478" y="80" fill="#22d3ee" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="17" font-weight="600">{repo_xml}</text>
+
+  <rect x="990" y="55" width="136" height="36" rx="18" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="1058" y="79" text-anchor="middle" fill="#94a3b8" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="14" font-weight="600">{days}d window</text>
+  <line x1="42" y1="108" x2="1158" y2="108" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- KPI Tile 1: Dead MCP / Skill Tax -->
+  <rect x="74" y="132" width="336" height="136" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="98" y="164" fill="#94a3b8" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="0.8">DEAD MCP / SKILL TAX</text>
+  <text x="98" y="212" fill="#fbbf24" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="31" font-weight="700">-{dead_tok} tok</text>
+  <text x="98" y="244" fill="#cbd5e1" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15">per turn · <tspan fill="#34d399">-${prompt_usd:.2}/mo</tspan> · {dead_count} unused</text>
+
+  <!-- KPI Tile 2: 0-Token Jobs Saved -->
+  <rect x="432" y="132" width="336" height="136" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="456" y="164" fill="#94a3b8" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="0.8">0-TOKEN JOBS SAVED</text>
+  <text x="456" y="212" fill="#34d399" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="34" font-weight="700">${saved_usd:.2}</text>
+  <text x="456" y="244" fill="#cbd5e1" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15">{zero_runs} graduated run(s) · 0 LLM tokens</text>
+
+  <!-- KPI Tile 3: Est. Monthly Reclaimable -->
+  <rect x="790" y="132" width="336" height="136" rx="14" fill="#0f172a" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.2"/>
+  <text x="814" y="164" fill="#94a3b8" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="0.8">EST. MONTHLY WASTE</text>
+  <text x="814" y="212" fill="#f87171" font-family="'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace" font-size="34" font-weight="700">-${total_waste:.2}/mo</text>
+  <text x="814" y="244" fill="#22d3ee" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15">reclaimable 100% locally</text>
+
+  <!-- Top 3 Repeated Agent Loops -->
+  <text x="74" y="316" fill="#94a3b8" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="14" font-weight="700" letter-spacing="1.0">TOP 3 REPEATED AGENT LOOPS</text>
+  <text x="760" y="316" text-anchor="end" fill="#64748b" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13">RUNS</text>
+  <text x="920" y="316" text-anchor="end" fill="#64748b" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13">RETRY</text>
+  <text x="1104" y="316" text-anchor="end" fill="#64748b" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="13">ATTRIBUTED</text>
+  <line x1="74" y1="332" x2="1126" y2="332" stroke="#1e293b" stroke-width="1"/>
+{loop_rows}
+
+  <!-- Footer -->
+  <line x1="42" y1="566" x2="1158" y2="566" stroke="#1e293b" stroke-width="1"/>
+  <circle cx="84" cy="604" r="5" fill="#34d399"/>
+  <text x="100" y="610" fill="#cbd5e1" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15"><tspan fill="#34d399" font-weight="600">100% local</tspan> · {secrets} secrets redacted · 0 cloud uploads</text>
+  <text x="1126" y="610" text-anchor="end" fill="#64748b" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15">hotpath.etentlabs.com · <tspan fill="#22d3ee">hotpath report --card</tspan></text>
+</svg>
+"##,
+        days = report.window_days,
+        dead_tok = report.reclaimable_tokens_per_turn,
+        prompt_usd = report.estimated_monthly_prompt_savings_usd,
+        dead_count = report.dead_tool_count,
+        saved_usd = report.total_avoided_cost_usd,
+        zero_runs = report.total_zero_token_runs,
+        total_waste = total_monthly_waste,
+        secrets = report.total_redacted_secrets,
+    )
+}
+
+fn export_audit_card_image(
+    report: &HotPathReport,
+    repo_label: &str,
+    out_path: &Path,
+) -> Result<(), String> {
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("create output directory {}: {e}", parent.display()))?;
+        }
+    }
+
+    let svg = render_audit_card_svg(report, repo_label);
+    let ext = out_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("svg")
+        .to_ascii_lowercase();
+
+    if ext == "svg" {
+        fs::write(out_path, svg).map_err(|e| format!("write {}: {e}", out_path.display()))?;
+        return Ok(());
+    }
+
+    if ext != "png" {
+        return Err(format!(
+            "Unsupported --out extension `.{ext}`. Use `.svg` or `.png`."
+        ));
+    }
+
+    let tmp_svg = env::temp_dir().join(format!("hotpath-card-{}.svg", std::process::id()));
+    fs::write(&tmp_svg, &svg).map_err(|e| format!("write temp svg: {e}"))?;
+
+    let tmp_svg_str = tmp_svg.to_string_lossy().to_string();
+    let out_str = out_path.to_string_lossy().to_string();
+    let chrome_url = format!("file://{tmp_svg_str}");
+
+    let attempts: &[(&str, Vec<String>)] = &[
+        (
+            "rsvg-convert",
+            vec![
+                "-w".into(),
+                "1200".into(),
+                "-h".into(),
+                "675".into(),
+                tmp_svg_str.clone(),
+                "-o".into(),
+                out_str.clone(),
+            ],
+        ),
+        (
+            "resvg",
+            vec![
+                "-w".into(),
+                "1200".into(),
+                "-h".into(),
+                "675".into(),
+                tmp_svg_str.clone(),
+                out_str.clone(),
+            ],
+        ),
+        (
+            "magick",
+            vec![
+                "-background".into(),
+                "#05070c".into(),
+                "-density".into(),
+                "192".into(),
+                tmp_svg_str.clone(),
+                "-resize".into(),
+                "1200x675!".into(),
+                out_str.clone(),
+            ],
+        ),
+        (
+            "convert",
+            vec![
+                "-background".into(),
+                "#05070c".into(),
+                "-density".into(),
+                "192".into(),
+                tmp_svg_str.clone(),
+                "-resize".into(),
+                "1200x675!".into(),
+                out_str.clone(),
+            ],
+        ),
+        (
+            "inkscape",
+            vec![
+                tmp_svg_str.clone(),
+                "--export-type=png".into(),
+                format!("--export-filename={out_str}"),
+                "-w".into(),
+                "1200".into(),
+                "-h".into(),
+                "675".into(),
+            ],
+        ),
+        (
+            "google-chrome",
+            vec![
+                "--headless".into(),
+                "--disable-gpu".into(),
+                "--hide-scrollbars".into(),
+                "--window-size=1200,675".into(),
+                format!("--screenshot={out_str}"),
+                chrome_url.clone(),
+            ],
+        ),
+        (
+            "chromium",
+            vec![
+                "--headless".into(),
+                "--disable-gpu".into(),
+                "--hide-scrollbars".into(),
+                "--window-size=1200,675".into(),
+                format!("--screenshot={out_str}"),
+                chrome_url,
+            ],
+        ),
+    ];
+
+    let mut converted = false;
+    for (bin, args) in attempts {
+        if let Ok(output) = Command::new(bin).args(args).output() {
+            if output.status.success()
+                && fs::metadata(out_path).is_ok_and(|m| m.is_file() && m.len() > 0)
+            {
+                converted = true;
+                break;
+            }
+        }
+    }
+
+    let _ = fs::remove_file(&tmp_svg);
+    if converted {
+        Ok(())
+    } else {
+        Err(
+            "Unable to rasterize PNG (tried rsvg-convert, resvg, magick, convert, inkscape, chrome). Use `--out hotpath-audit.svg` for zero-dependency export."
+                .to_string(),
+        )
+    }
+}
+
 fn cmd_report(args: &[String]) -> ExitCode {
     let days = parse_u32_flag(args, "--days", 14);
     let min_runs = u64::from(parse_u32_flag(args, "--min-runs", 2));
     let as_json = has_flag(args, "--json");
-    let as_card = has_flag(args, "--card");
+    let out_file = parse_str_flag(args, "--out").map(PathBuf::from);
+    let as_card = has_flag(args, "--card") || out_file.is_some();
     let open_web = has_flag(args, "--web");
     let port = parse_u32_flag(args, "--port", 4190) as u16;
     let cwd: Option<PathBuf> = env::current_dir().ok();
@@ -288,6 +576,20 @@ fn cmd_report(args: &[String]) -> ExitCode {
 
     if as_card {
         print_viral_audit_card(&report, repo_label);
+        if let Some(ref path) = out_file {
+            match export_audit_card_image(&report, repo_label, path) {
+                Ok(()) => {
+                    println!(
+                        "{GREEN}✓{RESET} Saved shareable audit card → {BOLD}{}{RESET}",
+                        path.display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("{RED}Export failed:{RESET} {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         return ExitCode::SUCCESS;
     }
 
@@ -1458,5 +1760,52 @@ mod tests {
                 "misaligned audit card row: {plain}"
             );
         }
+    }
+
+    #[test]
+    fn audit_card_svg_escapes_xml_and_exports_to_disk() {
+        let report = HotPathReport {
+            window_days: 14,
+            total_tool_invocations: 100,
+            total_shell_invocations: 40,
+            total_redacted_secrets: 42,
+            hot_paths: vec![HotPathCluster {
+                cluster_id: "cluster-01".to_string(),
+                slug: "check-a&b<test>".to_string(),
+                normalized_template: "echo ok".to_string(),
+                invocations: 7,
+                error_count: 0,
+                retry_rate: 0.0,
+                attributed_cost_usd: 1.50,
+                estimated_monthly_savings_usd: 3.00,
+                provider_counts: BTreeMap::new(),
+                provider_costs_usd: BTreeMap::new(),
+                parameters: Vec::new(),
+                sample_commands: Vec::new(),
+            }],
+            installed_tools: Vec::new(),
+            dead_tool_count: 9,
+            reclaimable_tokens_per_turn: 9600,
+            estimated_monthly_prompt_savings_usd: 28.80,
+            graduated_jobs: Vec::new(),
+            total_zero_token_runs: 3,
+            total_avoided_cost_usd: 6.93,
+            total_avoided_tokens: 1_200_000,
+        };
+
+        let svg = render_audit_card_svg(&report, "repo<&>\"1\"");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("repo&lt;&amp;&gt;&quot;1&quot;"));
+        assert!(svg.contains("check-a&amp;b&lt;test&gt;"));
+        assert!(svg.contains("-9600 tok"));
+        assert!(svg.contains("$6.93"));
+        assert!(svg.contains("42 secrets redacted"));
+
+        let tmp = tempfile::TempDir::new().unwrap();
+        let out_svg = tmp.path().join("nested").join("audit-card.svg");
+        export_audit_card_image(&report, "expedier", &out_svg).unwrap();
+        assert!(out_svg.is_file());
+        let saved = fs::read_to_string(&out_svg).unwrap();
+        assert!(saved.contains("HOTPATH AI WASTE AUDIT"));
     }
 }
