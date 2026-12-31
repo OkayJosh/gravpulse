@@ -150,20 +150,40 @@ pub fn redact_secrets(input: &str) -> RedactionResult {
         };
     }
 
-    let mut out_tokens = Vec::new();
+    let mut out = String::with_capacity(input.len());
     let mut prev_was_bearer = false;
+    let mut idx = 0;
+    let bytes = input.as_bytes();
 
-    for token in input.split_whitespace() {
+    while idx < bytes.len() {
+        // Preserve whitespace (including newlines and indentation) verbatim so multiline bash scripts stay valid.
+        let ws_start = idx;
+        while idx < bytes.len() && bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        }
+        if idx > ws_start {
+            out.push_str(&input[ws_start..idx]);
+        }
+        if idx >= bytes.len() {
+            break;
+        }
+
+        let tok_start = idx;
+        while idx < bytes.len() && !bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        }
+        let token = &input[tok_start..idx];
+
         if prev_was_bearer {
             prev_was_bearer = false;
             count += 1;
-            out_tokens.push("[REDACTED_BEARER_TOKEN]".to_string());
+            out.push_str("[REDACTED_BEARER_TOKEN]");
             continue;
         }
 
         if token.eq_ignore_ascii_case("Bearer") || token.eq_ignore_ascii_case("Basic") {
             prev_was_bearer = true;
-            out_tokens.push(token.to_string());
+            out.push_str(token);
             continue;
         }
 
@@ -177,19 +197,22 @@ pub fn redact_secrets(input: &str) -> RedactionResult {
                 && is_sensitive_key(key)
             {
                 count += 1;
-                out_tokens.push(format!("{key}=[REDACTED]"));
+                out.push_str(key);
+                out.push_str("=[REDACTED]");
                 continue;
             }
             let redacted_val = redact_single_value(val, &mut count);
-            out_tokens.push(format!("{key}={redacted_val}"));
+            out.push_str(key);
+            out.push('=');
+            out.push_str(&redacted_val);
             continue;
         }
 
-        out_tokens.push(redact_single_value(token, &mut count));
+        out.push_str(&redact_single_value(token, &mut count));
     }
 
     RedactionResult {
-        text: out_tokens.join(" "),
+        text: out,
         redacted_count: count,
     }
 }

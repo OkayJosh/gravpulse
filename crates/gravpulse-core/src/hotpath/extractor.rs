@@ -37,6 +37,59 @@ fn classify_tool_kind(name: &str) -> ToolKind {
     }
 }
 
+/// Properly unescapes JSON-encoded harness shell strings (e.g., Antigravity `transcript.jsonl`
+/// where `args.CommandLine` is stored as a JSON string literal like `"\"echo \\\"hi\\\"\\nls\""`)
+/// without mangling normal unquoted shell commands from Claude Code or Codex.
+pub fn unescape_harness_payload(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('"') {
+        if trimmed.ends_with('"') && trimmed.len() >= 2 {
+            if let Ok(decoded) = serde_json::from_str::<String>(trimmed) {
+                // Handle rare double-encoded JSON strings
+                if decoded.starts_with('"') && decoded.ends_with('"') && decoded.len() >= 2 {
+                    if let Ok(inner) = serde_json::from_str::<String>(&decoded) {
+                        return inner;
+                    }
+                }
+                return decoded;
+            }
+        }
+        // Fallback for truncated JSON string literals (starts with `"` but cut off before closing `"`)
+        let inner = trimmed
+            .strip_prefix('"')
+            .unwrap_or(trimmed)
+            .strip_suffix('"')
+            .unwrap_or(trimmed.strip_prefix('"').unwrap_or(trimmed));
+        return unescape_json_fragment(inner);
+    }
+    raw.to_string()
+}
+
+fn unescape_json_fragment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('/') => out.push('/'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn extract_shell_payload(tool_name: &str, input: &Value) -> String {
     if let Some(cmd) = input
         .get("command")
@@ -47,7 +100,7 @@ fn extract_shell_payload(tool_name: &str, input: &Value) -> String {
         .or_else(|| input.get("skill"))
         .and_then(Value::as_str)
     {
-        return cmd.trim_matches('"').to_string();
+        return unescape_harness_payload(cmd);
     }
     if let Some(arr) = input.get("command").and_then(Value::as_array) {
         let joined: Vec<&str> = arr.iter().filter_map(Value::as_str).collect();
@@ -59,7 +112,7 @@ fn extract_shell_payload(tool_name: &str, input: &Value) -> String {
         if let Ok(parsed) = serde_json::from_str::<Value>(s) {
             return extract_shell_payload(tool_name, &parsed);
         }
-        return s.to_string();
+        return unescape_harness_payload(s);
     }
     tool_name.to_string()
 }
@@ -412,18 +465,18 @@ pub fn extract_antigravity_transcript_file(
                 .to_string();
             let args = tc.get("args").unwrap_or(&Value::Null);
 
-            // Normalize lazy MCP calls (`call_mcp_tool`) to `mcp:<server>.<tool>`
+            // Normalize lazy MCP calls (`call_mcp_tool`) to `mcp__<server>__<tool>`
             if tool_name == "call_mcp_tool" {
-                let srv = args
-                    .get("ServerName")
-                    .and_then(Value::as_str)
-                    .unwrap_or("mcp")
-                    .trim_matches('"');
-                let tn = args
-                    .get("ToolName")
-                    .and_then(Value::as_str)
-                    .unwrap_or("call")
-                    .trim_matches('"');
+                let srv = unescape_harness_payload(
+                    args.get("ServerName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("mcp"),
+                );
+                let tn = unescape_harness_payload(
+                    args.get("ToolName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("call"),
+                );
                 tool_name = format!("mcp__{srv}__{tn}");
             }
 
@@ -561,5 +614,29 @@ mod tests {
         assert!(inv.is_error);
         assert!(!inv.payload_redacted.contains("secretpass"));
         assert!(inv.attributed_cost_usd > 0.0);
+    }
+
+    #[test]
+    fn unescapes_antigravity_json_encoded_shell_payloads_cleanly() {
+        let mut f = NamedTempFile::new().unwrap();
+        // Antigravity stores CommandLine as a JSON-encoded string inside JSON
+        writeln!(
+            f,
+            r#"{{"created_at":"2026-12-30T10:00:00Z","model":"gemini-4-neon","input_tokens":1200,"output_tokens":150,"tool_calls":[{{"name":"run_command","args":{{"CommandLine":"\"for d in a b; do\\n  echo \\\"=== $d ===\\\"\\ndone\""}}}}]}}"#
+        )
+        .unwrap();
+
+        let pricing = PricingCatalog::default();
+        let res = extract_antigravity_transcript_file(f.path(), &pricing);
+        assert_eq!(res.invocations.len(), 1);
+        let payload = &res.invocations[0].payload_redacted;
+        assert_eq!(payload, "for d in a b; do\n  echo \"=== $d ===\"\ndone");
+        assert!(!payload.contains("\\\""));
+    }
+
+    #[test]
+    fn unescape_leaves_normal_shell_commands_untouched() {
+        let cmd = r#"printf "hello\nworld" | grep "hello""#;
+        assert_eq!(unescape_harness_payload(cmd), cmd);
     }
 }

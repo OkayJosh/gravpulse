@@ -67,6 +67,12 @@ pub struct InstalledToolAudit {
     pub schema_token_tax: u64,
     pub policy: ToolPolicy,
     pub config_path: String,
+    /// True when the manifest already has `defer_loading: true` or the harness lazy-loads it.
+    #[serde(default)]
+    pub already_deferred: bool,
+    /// True when `schema_token_tax` was measured from real local tool schema definitions.
+    #[serde(default)]
+    pub token_tax_measured: bool,
 }
 
 /// Health state of a graduated deterministic Hotpath job.
@@ -122,6 +128,8 @@ pub struct JobRunRecord {
     pub success: bool,
     pub avoided_cost_usd: f64,
     pub avoided_tokens: u64,
+    #[serde(default)]
+    pub stdout_excerpt: Option<String>,
     pub stderr_excerpt: Option<String>,
 }
 

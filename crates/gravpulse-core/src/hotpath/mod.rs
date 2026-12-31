@@ -62,11 +62,11 @@ pub fn build_hotpath_report_with_jobs(
 
     let dead_tool_count = installed_tools
         .iter()
-        .filter(|t| t.policy == ToolPolicy::Prune)
+        .filter(|t| t.policy == ToolPolicy::Prune && !t.already_deferred)
         .count();
     let reclaimable_tokens_per_turn: u64 = installed_tools
         .iter()
-        .filter(|t| t.policy == ToolPolicy::Prune)
+        .filter(|t| t.policy == ToolPolicy::Prune && !t.already_deferred)
         .map(|t| t.schema_token_tax)
         .sum();
 

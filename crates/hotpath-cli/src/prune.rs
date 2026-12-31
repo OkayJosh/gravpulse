@@ -107,6 +107,8 @@ mod tests {
                 schema_token_tax: 2200,
                 policy: ToolPolicy::Prune,
                 config_path: mcp_path.to_string_lossy().to_string(),
+                already_deferred: false,
+                token_tax_measured: false,
             },
             InstalledToolAudit {
                 tool_name: "mcp:git".to_string(),
@@ -116,6 +118,8 @@ mod tests {
                 schema_token_tax: 600,
                 policy: ToolPolicy::Eager,
                 config_path: mcp_path.to_string_lossy().to_string(),
+                already_deferred: false,
+                token_tax_measured: false,
             },
         ];
 

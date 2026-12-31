@@ -6,6 +6,7 @@ mod sync;
 mod web;
 mod wrap;
 
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -13,11 +14,12 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use gravpulse_core::hotpath::{build_hotpath_report, build_hotpath_report_with_jobs};
-use gravpulse_core::hotpath::entities::{JobStatus, ToolPolicy};
+use gravpulse_core::hotpath::entities::{HotPathReport, JobStatus, ToolPolicy};
 use gravpulse_core::hotpath::extractor::{extract_all_local_invocations, ExtractionOutput};
 use gravpulse_core::hotpath::manifest_scanner::{default_hotpath_dir, detect_local_harnesses};
 use gravpulse_core::hotpath::store::{
-    default_telemetry_db_path, load_graduated_job_summaries, sync_and_load_local_invocations,
+    default_telemetry_db_path, get_graduated_job, load_graduated_job_summaries,
+    load_job_run_history, sync_and_load_local_invocations,
 };
 use gravpulse_core::infrastructure::pricing_config::load_default_pricing_catalog;
 
@@ -38,9 +40,12 @@ fn print_help() {
     println!("  hotpath <command> [options]\n");
     println!("COMMANDS:");
     println!("  init      Detect local harnesses, write ~/.hotpath/config.json, and populate SQLite cache");
-    println!("  report    Display Graduated Jobs, Top Hot Paths & Dead-Weight MCP Tools (--web for UI)");
-    println!("  capture   Compile the last agent session into a tested zero-token job bundle");
-    println!("  run       Execute a graduated job with 0 LLM tokens and log avoided spend");
+    println!("  report    Display Graduated Jobs, Top Hot Paths & Dead-Weight MCP Tools (--card | --web)");
+    println!("  capture   Compile the last agent session into a tested zero-token job (--distill | --interactive)");
+    println!("  run       Execute a graduated job with 0 LLM tokens (--dry-run | --<param> <val>)");
+    println!("  list      List all graduated jobs, schedules, streaks, and bundle paths from any directory");
+    println!("  show      Inspect a graduated job's full config, parameters, and bundle path");
+    println!("  logs      Show recent run history and redacted stdout/stderr output for a job");
     println!("  schedule  Install an OS-native schedule for a graduated job (--cron \"0 9 * * 1-5\")");
     println!("  repair    Emit a focused repair prompt for a failing job (or --resume after fix)");
     println!("  promote   Compile a recurring cluster into .hotpath/skills/<slug>/ bundle");
@@ -55,13 +60,16 @@ fn print_help() {
     println!("OPTIONS:");
     println!("  --days <N>         Lookback window in days (default: 14 for report, 30 for prune)");
     println!("  --min-runs <N>     Minimum invocations to surface a hot path (default: 2)");
-    println!("  --name <slug>      Override generated skill slug on promote");
+    println!("  --name <slug>      Override generated skill slug on promote/capture");
+    println!("  --distill          Distill exploratory session chatter into clean parameterized steps");
+    println!("  --interactive      Interactively choose which captured steps to include");
+    println!("  --card             Emit a compact, screenshot-ready audit summary card in `report`");
     println!("  --targets <list>   Comma-separated sync targets (default: claude,cursor,agents)");
-    println!("  --test             Run syntax & smoke test after promote");
+    println!("  --test             Run syntax & smoke test after promote/capture");
     println!("  --web              Serve local web report at http://127.0.0.1:4190");
     println!("  --port <N>         Port for --web server (default: 4190)");
     println!("  --json             Emit machine-readable JSON output");
-    println!("  --dry-run          Preview prune changes without mutating harness configs");
+    println!("  --dry-run          Preview run/schedule/prune without mutating state or telemetry");
     println!("  --apply            Write `defer_loading: true` to unused JSON MCP manifests (with .bak)");
     println!("  -v, --version      Print version");
     println!("  -h, --help         Print this help");
@@ -102,13 +110,15 @@ fn cmd_init(args: &[String]) -> ExitCode {
 
     if let Some(dir) = default_hotpath_dir() {
         let _ = fs::create_dir_all(&dir);
+        let cfg_path = dir.join("config.json");
+        let existing_notify = jobs::load_notify_config_from(&cfg_path);
         let cfg = serde_json::json!({
             "version": env!("CARGO_PKG_VERSION"),
             "harnesses": harnesses,
             "redaction": "strict_pre_write",
-            "default_window_days": days
+            "default_window_days": days,
+            "notify": existing_notify,
         });
-        let cfg_path = dir.join("config.json");
         let _ = fs::write(
             &cfg_path,
             serde_json::to_string_pretty(&cfg).unwrap_or_default(),
@@ -139,10 +149,76 @@ fn cmd_init(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn print_viral_audit_card(report: &HotPathReport, repo_label: &str) {
+    let monthly_loop_waste: f64 = report
+        .hot_paths
+        .iter()
+        .take(3)
+        .map(|c| c.estimated_monthly_savings_usd)
+        .sum();
+    let total_monthly_waste = report.estimated_monthly_prompt_savings_usd + monthly_loop_waste;
+
+    println!();
+    println!("{CYAN}╭──────────────────────────────────────────────────────────────────╮{RESET}");
+    println!(
+        "{CYAN}│{RESET} {BOLD}HOTPATH AI WASTE AUDIT{RESET}  ·  {:<18}  ·  {:>2}d window      {CYAN}│{RESET}",
+        repo_label.chars().take(18).collect::<String>(),
+        report.window_days
+    );
+    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
+    println!(
+        "{CYAN}│{RESET}  Dead MCP/Skill Tax : {YELLOW}-{:<6} tok/turn{RESET}  ({GREEN}-${:<6.2}/mo{RESET})  [{:>2} unused] {CYAN}│{RESET}",
+        report.reclaimable_tokens_per_turn,
+        report.estimated_monthly_prompt_savings_usd,
+        report.dead_tool_count
+    );
+    println!(
+        "{CYAN}│{RESET}  0-Token Jobs Saved : {GREEN}${:<8.2}{RESET}  ({:>4} runs · 0 LLM tokens)       {CYAN}│{RESET}",
+        report.total_avoided_cost_usd,
+        report.total_zero_token_runs
+    );
+    println!(
+        "{CYAN}│{RESET}  Est. Monthly Waste : {RED}-${:<8.2}/mo{RESET} reclaimable locally           {CYAN}│{RESET}",
+        total_monthly_waste
+    );
+    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
+    println!(
+        "{CYAN}│{RESET}  {DIM}TOP 3 REPEATED AGENT LOOPS{RESET}                                      {CYAN}│{RESET}"
+    );
+    if report.hot_paths.is_empty() {
+        println!(
+            "{CYAN}│{RESET}  {DIM}(No repeated loops >= min-runs in this window){RESET}                  {CYAN}│{RESET}"
+        );
+    } else {
+        for (i, c) in report.hot_paths.iter().take(3).enumerate() {
+            let slug: String = c.slug.chars().take(28).collect();
+            println!(
+                "{CYAN}│{RESET}  {}. {:<28} {:>4}×  retry {:>3.0}%  ${:>7.2}      {CYAN}│{RESET}",
+                i + 1,
+                slug,
+                c.invocations,
+                c.retry_rate,
+                c.attributed_cost_usd
+            );
+        }
+    }
+    println!("{CYAN}├──────────────────────────────────────────────────────────────────┤{RESET}");
+    println!(
+        "{CYAN}│{RESET}  {GREEN}100% local{RESET} · {:>4} secrets redacted · 0 cloud uploads             {CYAN}│{RESET}",
+        report.total_redacted_secrets
+    );
+    println!(
+        "{CYAN}│{RESET}  {DIM}Run yours in 10s: npx @etentlabs/hotpath report --card{RESET}          {CYAN}│{RESET}"
+    );
+    println!("{CYAN}╰──────────────────────────────────────────────────────────────────╯{RESET}");
+    println!();
+}
+
 fn cmd_report(args: &[String]) -> ExitCode {
     let days = parse_u32_flag(args, "--days", 14);
     let min_runs = u64::from(parse_u32_flag(args, "--min-runs", 2));
     let as_json = has_flag(args, "--json");
+    let as_card = has_flag(args, "--card");
     let open_web = has_flag(args, "--web");
     let port = parse_u32_flag(args, "--port", 4190) as u16;
     let cwd: Option<PathBuf> = env::current_dir().ok();
@@ -178,6 +254,11 @@ fn cmd_report(args: &[String]) -> ExitCode {
             "{}",
             serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
         );
+        return ExitCode::SUCCESS;
+    }
+
+    if as_card {
+        print_viral_audit_card(&report, repo_label);
         return ExitCode::SUCCESS;
     }
 
@@ -428,34 +509,46 @@ fn cmd_prune(args: &[String]) -> ExitCode {
         report.installed_tools.len()
     );
     println!(
-        "{DIM}{:<34} {:>10} {:>14} {:>10}{RESET}",
+        "{DIM}{:<34} {:>8} {:>16} {:>12}{RESET}",
         "TOOL / SKILL", "CALLS", "PROMPT TAX", "POLICY"
     );
-    println!("{DIM}{}{RESET}", "─".repeat(72));
+    println!("{DIM}{}{RESET}", "─".repeat(74));
 
-    for tool in report.installed_tools.iter().take(15) {
-        let (policy_str, color) = match tool.policy {
-            ToolPolicy::Prune => ("→ prune", RED),
-            ToolPolicy::Lazy => ("→ lazy", CYAN),
-            ToolPolicy::Eager => ("eager", GREEN),
+    for tool in report.installed_tools.iter().take(20) {
+        let (policy_str, color) = if tool.already_deferred {
+            ("deferred", DIM)
+        } else {
+            match tool.policy {
+                ToolPolicy::Prune => ("→ prune", RED),
+                ToolPolicy::Lazy => ("→ lazy", CYAN),
+                ToolPolicy::Eager => ("eager", GREEN),
+            }
+        };
+        let tax_label = if tool.token_tax_measured {
+            format!("{} tok", tool.schema_token_tax)
+        } else {
+            format!("~{} tok", tool.schema_token_tax)
         };
         let name_display: String = tool.tool_name.chars().take(32).collect();
         println!(
-            "{:<34} {:>10} {YELLOW}{:>10} tok{RESET} {color}{:>10}{RESET}",
-            name_display, tool.calls_in_window, tool.schema_token_tax, policy_str
+            "{:<34} {:>8} {YELLOW}{:>16}{RESET} {color}{:>12}{RESET}",
+            name_display, tool.calls_in_window, tax_label, policy_str
         );
     }
 
-    if report.installed_tools.len() > 15 {
+    if report.installed_tools.len() > 20 {
         println!(
             "{DIM}... +{} more installed tools{RESET}",
-            report.installed_tools.len() - 15
+            report.installed_tools.len() - 20
         );
     }
 
     println!(
-        "\n{GREEN}Reclaimed: -{} tokens/turn  ·  Est. savings: -${:.2}/mo{RESET}",
+        "\n{GREEN}Reclaimed (eager unused only): -{} tokens/turn  ·  Est. savings: -${:.2}/mo{RESET}",
         report.reclaimable_tokens_per_turn, report.estimated_monthly_prompt_savings_usd
+    );
+    println!(
+        "{DIM}Note: exact counts are measured from local MCP tool schemas; `~` indicates estimate; `deferred` tools are excluded from reclaimable savings.{RESET}"
     );
     ExitCode::SUCCESS
 }
@@ -764,6 +857,8 @@ fn cmd_capture(args: &[String]) -> ExitCode {
     let session_id = parse_str_flag(args, "--session");
     let override_name = parse_str_flag(args, "--name");
     let run_tests = has_flag(args, "--test");
+    let distill = has_flag(args, "--distill");
+    let interactive = has_flag(args, "--interactive");
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let Some(db_path) = default_telemetry_db_path() else {
         eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
@@ -771,19 +866,32 @@ fn cmd_capture(args: &[String]) -> ExitCode {
     };
 
     let extracted = load_cached_invocations();
-    match jobs::capture_session_to_bundle(
-        &cwd,
-        &db_path,
-        &extracted.invocations,
-        session_id,
+    let opts = jobs::CaptureOptions {
+        session_id_filter: session_id,
         override_name,
         run_tests,
-    ) {
+        distill,
+        interactive,
+    };
+    match jobs::capture_session_to_bundle(&cwd, &db_path, &extracted.invocations, &opts) {
         Ok(res) => {
-            println!(
-                "{GREEN}✓{RESET} Captured {BOLD}{} step(s){RESET} from {} session {DIM}{}{RESET}",
-                res.step_count, res.provider_label, res.session_id
-            );
+            if res.distilled && res.raw_step_count != res.step_count {
+                println!(
+                    "{GREEN}✓{RESET} Distilled {BOLD}{} → {} step(s){RESET} from {} session {DIM}{}{RESET}",
+                    res.raw_step_count, res.step_count, res.provider_label, res.session_id
+                );
+            } else {
+                println!(
+                    "{GREEN}✓{RESET} Captured {BOLD}{} step(s){RESET} from {} session {DIM}{}{RESET}",
+                    res.step_count, res.provider_label, res.session_id
+                );
+            }
+            if res.guarded_count > 0 {
+                println!(
+                    "{YELLOW}!{RESET} Guarded {BOLD}{}{RESET} mutating/non-idempotent command(s) (commented out in run.sh — review before enabling)",
+                    res.guarded_count
+                );
+            }
             println!(
                 "{GREEN}✓{RESET} Created {BOLD}{}{RESET}",
                 res.bundle_dir.display()
@@ -803,7 +911,7 @@ fn cmd_capture(args: &[String]) -> ExitCode {
                 );
             }
             println!(
-                "\n{DIM}Next:{RESET}  {CYAN}hotpath run {slug}{RESET}   ·   {CYAN}hotpath schedule {slug} --cron \"0 9 * * 1-5\"{RESET}",
+                "\n{DIM}Next:{RESET}  {CYAN}hotpath run --dry-run {slug}{RESET}   ·   {CYAN}hotpath run {slug}{RESET}   ·   {CYAN}hotpath schedule {slug} --cron \"0 9 * * 1-5\"{RESET}",
                 slug = res.slug
             );
             ExitCode::SUCCESS
@@ -816,24 +924,84 @@ fn cmd_capture(args: &[String]) -> ExitCode {
 }
 
 fn cmd_run(args: &[String]) -> ExitCode {
-    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
-        eprintln!("{RED}Usage:{RESET} hotpath run <slug> [-- <args...>]");
-        return ExitCode::FAILURE;
+    let sep_idx = args.iter().position(|a| a == "--");
+    let head = match sep_idx {
+        Some(idx) => &args[..idx],
+        None => args,
     };
-    let extra_args: Vec<String> = match args.iter().position(|a| a == "--") {
+    let extra_args: Vec<String> = match sep_idx {
         Some(idx) => args[idx + 1..].to_vec(),
         None => Vec::new(),
     };
+
+    let mut dry_run = false;
+    let mut slug: Option<String> = None;
+    let mut param_overrides: BTreeMap<String, String> = BTreeMap::new();
+    let mut i = 0;
+    while i < head.len() {
+        let tok = &head[i];
+        if tok == "--dry-run" {
+            dry_run = true;
+            i += 1;
+        } else if let Some(rest) = tok.strip_prefix("--") {
+            if let Some((k, v)) = rest.split_once('=') {
+                param_overrides.insert(k.to_string(), v.to_string());
+                i += 1;
+            } else if i + 1 < head.len() && !head[i + 1].starts_with("--") {
+                param_overrides.insert(rest.to_string(), head[i + 1].clone());
+                i += 2;
+            } else {
+                param_overrides.insert(rest.to_string(), "true".to_string());
+                i += 1;
+            }
+        } else if slug.is_none() {
+            slug = Some(tok.clone());
+            i += 1;
+        } else {
+            i += 1;
+        }
+    }
+
+    let Some(slug) = slug else {
+        eprintln!("{RED}Usage:{RESET} hotpath run [--dry-run] <slug> [--<param> <value> ...] [-- <args...>]");
+        return ExitCode::FAILURE;
+    };
+
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let Some(db_path) = default_telemetry_db_path() else {
         eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
         return ExitCode::FAILURE;
     };
 
-    match jobs::run_graduated_job(&db_path, &cwd, slug, &extra_args) {
+    let opts = jobs::RunOptions {
+        dry_run,
+        param_overrides,
+        extra_args,
+    };
+
+    match jobs::run_graduated_job(&db_path, &cwd, &slug, &opts) {
         Ok(res) => {
             if !res.stdout.is_empty() {
                 print!("{}", res.stdout);
+            }
+            if res.dry_run {
+                if res.success {
+                    println!(
+                        "{YELLOW}[dry-run]{RESET} {BOLD}{}{RESET} passed in {:.2}s {DIM}(telemetry & avoided spend untouched){RESET}",
+                        res.slug,
+                        res.duration_ms as f64 / 1000.0
+                    );
+                    return ExitCode::SUCCESS;
+                } else {
+                    eprintln!(
+                        "{RED}[dry-run] ✗{RESET} {BOLD}{}{RESET} failed (exit {}) {DIM}(telemetry untouched){RESET}",
+                        res.slug, res.exit_code
+                    );
+                    if let Some(err) = res.stderr_excerpt {
+                        eprintln!("{DIM}{err}{RESET}");
+                    }
+                    return ExitCode::FAILURE;
+                }
             }
             if res.success {
                 println!(
@@ -845,16 +1013,17 @@ fn cmd_run(args: &[String]) -> ExitCode {
                 );
                 ExitCode::SUCCESS
             } else {
+                let notify_note = if res.notified { " · alert sent" } else { "" };
                 eprintln!(
-                    "{RED}✗{RESET} {BOLD}{}{RESET} failed (exit {}) — marked {YELLOW}needs_repair{RESET}",
+                    "{RED}✗{RESET} {BOLD}{}{RESET} failed (exit {}) — marked {YELLOW}needs_repair{RESET}{notify_note}",
                     res.slug, res.exit_code
                 );
                 if let Some(err) = res.stderr_excerpt {
                     eprintln!("{DIM}{err}{RESET}");
                 }
                 eprintln!(
-                    "\n{DIM}Next:{RESET}  {CYAN}hotpath repair {}{RESET}",
-                    res.slug
+                    "\n{DIM}Next:{RESET}  {CYAN}hotpath repair {}{RESET}   ·   {CYAN}hotpath logs {}{RESET}",
+                    res.slug, res.slug
                 );
                 ExitCode::FAILURE
             }
@@ -864,6 +1033,216 @@ fn cmd_run(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn cmd_list(args: &[String]) -> ExitCode {
+    let as_json = has_flag(args, "--json");
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let summaries = match load_graduated_job_summaries(&db_path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{RED}List failed:{RESET} {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&summaries).unwrap_or_else(|_| "[]".to_string())
+        );
+        return ExitCode::SUCCESS;
+    }
+    if summaries.is_empty() {
+        println!("{DIM}No graduated jobs registered yet. Run `hotpath capture --distill --test` or `hotpath promote <cluster-id>` first.{RESET}");
+        return ExitCode::SUCCESS;
+    }
+
+    println!("\n{BOLD}GRADUATED HOTPATH JOBS{RESET}  ·  {} job(s)\n", summaries.len());
+    println!(
+        "{DIM}{:<22} {:<12} {:<15} {:>7} {:>9}  BUNDLE PATH{RESET}",
+        "JOB SLUG", "STATUS", "SCHEDULE", "STREAK", "SAVED"
+    );
+    println!("{DIM}{}{RESET}", "─".repeat(96));
+    for job in summaries {
+        let (color, label) = match job.status {
+            JobStatus::Healthy => (GREEN, "● healthy"),
+            JobStatus::NeedsRepair => (YELLOW, "▲ repair"),
+            JobStatus::Paused => (DIM, "○ paused"),
+        };
+        let sched = job.schedule_label.as_deref().unwrap_or("manual");
+        println!(
+            "{CYAN}{:<22}{RESET} {color}{:<12}{RESET} {:<15} {:>6}× {GREEN}${:>7.2}{RESET}  {DIM}{}{RESET}",
+            job.slug.chars().take(20).collect::<String>(),
+            label,
+            sched.chars().take(14).collect::<String>(),
+            job.streak_runs,
+            job.total_avoided_cost_usd,
+            job.bundle_dir
+        );
+    }
+    println!();
+    ExitCode::SUCCESS
+}
+
+fn cmd_show(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath show <slug> [--json]");
+        return ExitCode::FAILURE;
+    };
+    let as_json = has_flag(args, "--json");
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+    let job = match get_graduated_job(&db_path, slug) {
+        Ok(Some(j)) => j,
+        Ok(None) => {
+            eprintln!("{RED}Job not found:{RESET} `{slug}`. Run `hotpath list` to see all graduated jobs.");
+            return ExitCode::FAILURE;
+        }
+        Err(e) => {
+            eprintln!("{RED}Show failed:{RESET} {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let bundle_path = PathBuf::from(&job.bundle_dir);
+    let manifest = jobs::load_job_manifest(&bundle_path);
+    let summary = load_graduated_job_summaries(&db_path)
+        .ok()
+        .and_then(|all| all.into_iter().find(|s| s.slug == job.slug));
+
+    if as_json {
+        let out = serde_json::json!({
+            "job": job,
+            "summary": summary,
+            "manifest": manifest,
+        });
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+        return ExitCode::SUCCESS;
+    }
+
+    println!("\n{BOLD}HOTPATH JOB:{RESET} {CYAN}{}{RESET}", job.slug);
+    println!("  Status      : {}", job.status.as_str());
+    println!("  Bundle Dir  : {}", job.bundle_dir);
+    println!("  Script      : {}", bundle_path.join("run.sh").display());
+    println!(
+        "  Schedule    : {}",
+        job.schedule_label
+            .as_deref()
+            .map(|l| format!("{l} ({})", job.schedule_cron.as_deref().unwrap_or("")))
+            .unwrap_or_else(|| "manual".to_string())
+    );
+    println!(
+        "  Baseline    : ${:.2}/run ({} tokens)",
+        job.baseline_cost_usd, job.baseline_tokens
+    );
+    if let Some(s) = summary {
+        println!(
+            "  Runs        : {} total · {} ok · streak {}× · ${:.2} saved",
+            s.total_runs, s.successful_runs, s.streak_runs, s.total_avoided_cost_usd
+        );
+    }
+    if let Some(last) = job.last_run_at {
+        println!(
+            "  Last Run    : {} (exit {})",
+            last.format("%Y-%m-%d %H:%M UTC"),
+            job.last_exit_code
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "-".to_string())
+        );
+    }
+    if let Some(m) = manifest {
+        if let Some(ef) = m.env_file {
+            println!("  Env File    : {ef}");
+        }
+        if !m.parameters.is_empty() {
+            println!("  Parameters  :");
+            for p in m.parameters {
+                let def = p.default.as_deref().unwrap_or("<none>");
+                let req = if p.required { " [required]" } else { "" };
+                println!("    --{:<18} default={def}{req}", p.name);
+            }
+        }
+        if !m.secrets.is_empty() {
+            println!("  Secrets     :");
+            for s in m.secrets {
+                println!(
+                    "    {} ← keychain({}/{})",
+                    s.env, s.keychain_service, s.keychain_account
+                );
+            }
+        }
+    }
+    if let Some(err) = job.last_error_excerpt {
+        println!("\n  {YELLOW}Last Error (redacted):{RESET}\n  {DIM}{err}{RESET}");
+    }
+    println!();
+    ExitCode::SUCCESS
+}
+
+fn cmd_logs(args: &[String]) -> ExitCode {
+    let Some(slug) = args.iter().find(|a| !a.starts_with('-')) else {
+        eprintln!("{RED}Usage:{RESET} hotpath logs <slug> [--limit N] [--json]");
+        return ExitCode::FAILURE;
+    };
+    let limit = parse_u32_flag(args, "--limit", 10) as usize;
+    let as_json = has_flag(args, "--json");
+    let Some(db_path) = default_telemetry_db_path() else {
+        eprintln!("{RED}Unable to resolve ~/.hotpath/telemetry.db.{RESET}");
+        return ExitCode::FAILURE;
+    };
+
+    let runs = match load_job_run_history(&db_path, slug, limit) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{RED}Logs failed:{RESET} {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&runs).unwrap_or_else(|_| "[]".to_string())
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    if runs.is_empty() {
+        println!("{DIM}No recorded runs for `{slug}` yet. Run `hotpath run {slug}` first.{RESET}");
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "\n{BOLD}HOTPATH LOGS:{RESET} {CYAN}{slug}{RESET}  ·  last {} run(s)\n",
+        runs.len()
+    );
+    for run in runs {
+        let icon = if run.success {
+            format!("{GREEN}✓{RESET}")
+        } else {
+            format!("{RED}✗{RESET}")
+        };
+        println!(
+            "{icon} {}  exit={:<3}  {:.2}s  saved=${:.2}",
+            run.started_at.format("%Y-%m-%d %H:%M:%S UTC"),
+            run.exit_code,
+            run.duration_ms as f64 / 1000.0,
+            run.avoided_cost_usd
+        );
+        if let Some(out) = run.stdout_excerpt {
+            println!("  {DIM}stdout: {out}{RESET}");
+        }
+        if let Some(err) = run.stderr_excerpt {
+            println!("  {YELLOW}stderr: {err}{RESET}");
+        }
+    }
+    println!();
+    ExitCode::SUCCESS
 }
 
 fn cmd_schedule(args: &[String]) -> ExitCode {
@@ -977,6 +1356,9 @@ fn main() -> ExitCode {
         "report" => cmd_report(&args[1..]),
         "capture" => cmd_capture(&args[1..]),
         "run" => cmd_run(&args[1..]),
+        "list" => cmd_list(&args[1..]),
+        "show" => cmd_show(&args[1..]),
+        "logs" => cmd_logs(&args[1..]),
         "schedule" => cmd_schedule(&args[1..]),
         "repair" => cmd_repair(&args[1..]),
         "promote" => cmd_promote(&args[1..]),

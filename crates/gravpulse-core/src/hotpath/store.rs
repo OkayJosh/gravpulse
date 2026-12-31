@@ -20,11 +20,17 @@ use crate::infrastructure::claude_repository::ClaudeJsonlRepository;
 use crate::infrastructure::codex_repository::CodexJsonlRepository;
 use crate::infrastructure::log_utils::collect_files_with_extension;
 
+const EXTRACTOR_SCHEMA_VERSION: &str = "2";
+
 fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA busy_timeout = 5000;
+         CREATE TABLE IF NOT EXISTS hotpath_meta (
+             key TEXT PRIMARY KEY,
+             value TEXT NOT NULL
+         );
          CREATE TABLE IF NOT EXISTS scanned_files (
              path TEXT PRIMARY KEY,
              mtime_secs INTEGER NOT NULL,
@@ -69,11 +75,33 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
              success INTEGER NOT NULL,
              avoided_cost_usd REAL NOT NULL,
              avoided_tokens INTEGER NOT NULL,
+             stdout_excerpt TEXT,
              stderr_excerpt TEXT
          );
          CREATE INDEX IF NOT EXISTS idx_job_runs_slug_time
              ON job_runs(slug, id DESC);",
-    )
+    )?;
+
+    // Safe migration for existing telemetry.db files created before stdout_excerpt existed.
+    let _ = conn.execute("ALTER TABLE job_runs ADD COLUMN stdout_excerpt TEXT", []);
+
+    // Invalidate scanned_files cache when extractor logic changes (e.g. Antigravity unescaping fix).
+    let stored_ver: Option<String> = conn
+        .query_row(
+            "SELECT value FROM hotpath_meta WHERE key = 'extractor_version'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    if stored_ver.as_deref() != Some(EXTRACTOR_SCHEMA_VERSION) {
+        conn.execute("DELETE FROM scanned_files", [])?;
+        conn.execute("DELETE FROM tool_invocations", [])?;
+        conn.execute(
+            "INSERT OR REPLACE INTO hotpath_meta (key, value) VALUES ('extractor_version', ?1)",
+            params![EXTRACTOR_SCHEMA_VERSION],
+        )?;
+    }
+    Ok(())
 }
 
 fn file_sig(path: &Path) -> Option<(i64, i64)> {
@@ -399,8 +427,8 @@ pub fn record_job_run(db_path: &Path, run: &JobRunRecord) -> Result<(), String> 
     tx.execute(
         "INSERT INTO job_runs (
             slug, started_at, duration_ms, exit_code, success,
-            avoided_cost_usd, avoided_tokens, stderr_excerpt
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            avoided_cost_usd, avoided_tokens, stdout_excerpt, stderr_excerpt
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             run.slug,
             run.started_at.to_rfc3339(),
@@ -409,6 +437,7 @@ pub fn record_job_run(db_path: &Path, run: &JobRunRecord) -> Result<(), String> 
             i64::from(run.success),
             run.avoided_cost_usd,
             run.avoided_tokens as i64,
+            run.stdout_excerpt,
             run.stderr_excerpt,
         ],
     )
@@ -438,6 +467,47 @@ pub fn record_job_run(db_path: &Path, run: &JobRunRecord) -> Result<(), String> 
 
     tx.commit().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Fetches the most recent `limit` executions of a graduated job (newest first).
+pub fn load_job_run_history(
+    db_path: &Path,
+    slug: &str,
+    limit: usize,
+) -> Result<Vec<JobRunRecord>, String> {
+    if !db_path.is_file() {
+        return Ok(Vec::new());
+    }
+    let conn = open_initialized_db(db_path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT slug, started_at, duration_ms, exit_code, success,
+                    avoided_cost_usd, avoided_tokens, stdout_excerpt, stderr_excerpt
+             FROM job_runs
+             WHERE slug = ?1
+             ORDER BY id DESC
+             LIMIT ?2",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = stmt
+        .query_map(params![slug, limit as i64], |r| {
+            let started_raw: String = r.get(1)?;
+            Ok(JobRunRecord {
+                slug: r.get(0)?,
+                started_at: parse_rfc3339_utc(Some(started_raw)).unwrap_or_else(Utc::now),
+                duration_ms: r.get::<_, i64>(2)?.max(0) as u64,
+                exit_code: r.get(3)?,
+                success: r.get::<_, i64>(4)? != 0,
+                avoided_cost_usd: r.get(5)?,
+                avoided_tokens: r.get::<_, i64>(6)?.max(0) as u64,
+                stdout_excerpt: r.get(7)?,
+                stderr_excerpt: r.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    Ok(rows.flatten().collect())
 }
 
 /// Loads all graduated jobs with aggregated run counts, streaks, and cumulative avoided spend.
@@ -612,6 +682,7 @@ mod tests {
                     success: true,
                     avoided_cost_usd: 0.42,
                     avoided_tokens: 38_200,
+                    stdout_excerpt: Some("all checks passed".to_string()),
                     stderr_excerpt: None,
                 },
             )
@@ -637,6 +708,7 @@ mod tests {
                 success: false,
                 avoided_cost_usd: 0.0,
                 avoided_tokens: 0,
+                stdout_excerpt: None,
                 stderr_excerpt: Some("jq: error: Cannot iterate over null".to_string()),
             },
         )
